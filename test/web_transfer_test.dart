@@ -6,6 +6,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:isolate_manager/isolate_manager.dart';
+import 'package:isolate_manager/src/utils/extract_array_buffers.dart';
 import 'package:test/test.dart';
 
 import 'functions.dart';
@@ -99,6 +100,20 @@ void main() {
 
       // This simulates what our extractArrayBuffers does
       expect(buffer, isA<ByteBuffer>());
+    });
+
+    test('extractArrayBuffers accepts TypedData views and ByteData', () {
+      final bytes = Uint8List.fromList(<int>[1, 2, 3, 4]);
+      final ints = Int32List.fromList(<int>[1, 2]);
+      final data = ByteData(4);
+
+      final buffers = extractArrayBuffers(<Object>[bytes, ints, data]);
+
+      final dartBuffers = buffers.toDart;
+      expect(dartBuffers, hasLength(3));
+      expect(dartBuffers[0].toDart.lengthInBytes, 4);
+      expect(dartBuffers[1].toDart.lengthInBytes, 8);
+      expect(dartBuffers[2].toDart.lengthInBytes, 4);
     });
 
     test('should accept JSArrayBuffer in transferables list', () async {

@@ -471,7 +471,7 @@ An `UnsupportedImTypeException` is thrown if `ImList.wrap` or `ImMap.wrap` encou
 
 ### Zero-Copy Data Transfers (Transferables)
 
-For large `Uint8List` or `ByteBuffer` payloads, pass a `transferables` list to `compute()` to enable zero-copy transport instead of copying bytes across isolate boundaries.
+For large `TypedData` payloads (any typed-data view such as `Uint8List`, `Int32List` or `ByteData`) or `ByteBuffer` payloads, pass a `transferables` list to `compute()` to enable zero-copy transport instead of copying bytes across isolate boundaries. A view transfers its whole underlying buffer. Unsupported items in `transferables` are ignored (with a debug warning in debug builds).
 
 #### Basic usage
 
@@ -498,7 +498,7 @@ On **native (VM)** the buffer is wrapped in a `TransferableTypedData` and sent O
 
 #### Auto-extraction with `sendResultWithAutoTransfer`
 
-Inside a custom isolate, the `AutoTransferExtension` recursively finds every `Uint8List` / `ByteBuffer` in the result and transfers them automatically — no manual bookkeeping needed:
+Inside a custom isolate, the `AutoTransferExtension` recursively finds every `TypedData` / `ByteBuffer` in the result and transfers them automatically — no manual bookkeeping needed:
 
 ```dart
 import 'package:isolate_manager/isolate_manager.dart';
@@ -514,7 +514,7 @@ void processingWorker(dynamic params) {
       output[i] = (input[i] + 1) % 256;
     }
 
-    // Finds all Uint8List/ByteBuffer in the map and transfers them zero-copy.
+    // Finds all TypedData/ByteBuffer values in the map and transfers them zero-copy.
     controller.sendResultWithAutoTransfer({'result': output, 'size': output.length});
   });
 

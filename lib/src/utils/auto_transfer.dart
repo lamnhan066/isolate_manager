@@ -11,7 +11,7 @@ import 'package:isolate_manager/src/isolate_manager.dart';
 extension AutoTransferExtension<R, P> on IsolateManagerController<R, P> {
   /// Send result with automatic zero-copy transfer detection.
   ///
-  /// On web: Extracts ArrayBuffers from Uint8List/ByteBuffer in [result]
+  /// On web: Extracts ArrayBuffers from TypedData/ByteBuffer in [result]
   /// On native: Uses TransferableTypedData for extracted buffers
   ///
   /// Example:
@@ -26,7 +26,7 @@ extension AutoTransferExtension<R, P> on IsolateManagerController<R, P> {
 
   /// Recursively extract transferable objects from a data structure.
   ///
-  /// Searches through Maps and Lists to find Uint8List/ByteBuffer objects
+  /// Searches through Maps and Lists to find TypedData/ByteBuffer objects
   /// and collects them for zero-copy transfer.
   List<Object> _extractTransferables(dynamic data) {
     final transferables = <Object>[];
@@ -35,7 +35,7 @@ extension AutoTransferExtension<R, P> on IsolateManagerController<R, P> {
     void extract(dynamic item) {
       if (item is ByteBuffer) {
         if (visited.add(item)) transferables.add(item);
-      } else if (item is Uint8List) {
+      } else if (item is TypedData) {
         if (visited.add(item)) transferables.add(item.buffer);
       } else if (item is Map) {
         if (!visited.add(item)) return;

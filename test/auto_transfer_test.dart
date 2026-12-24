@@ -43,6 +43,25 @@ void testWorkerCyclicResult(dynamic params) {
 }
 
 @pragma('vm:entry-point')
+void testWorkerTypedDataResult(dynamic params) {
+  final controller =
+      IsolateManagerController<Map<String, Object?>, Map<String, Object?>>(
+        params,
+      );
+
+  controller.onIsolateMessage.listen((_) {
+    final backing = Int32List.fromList(<int>[0, 10, 20, 30, 40]);
+    final view = Int32List.view(backing.buffer, 4, 3);
+    controller.sendResultWithAutoTransfer(<String, Object?>{
+      'ints': backing,
+      'view': view,
+    });
+  });
+
+  controller.initialized();
+}
+
+@pragma('vm:entry-point')
 void testWorker(dynamic params) {
   final controller =
       IsolateManagerController<Map<String, Object?>, Map<String, Object?>>(
@@ -132,6 +151,33 @@ void main() {
 
         await manager.stop();
       },
+    );
+
+    test(
+      'sendResultWithAutoTransfer transfers non-Uint8List TypedData views',
+      () async {
+        final manager = IsolateManager<
+          Map<String, Object?>,
+          Map<String, Object?>
+        >.createCustom(testWorkerTypedDataResult);
+        await manager.start();
+
+        final result = await manager.compute({'trigger': true});
+
+        final ints = result['ints'] as Int32List?;
+        expect(ints, isNotNull);
+        expect(ints, orderedEquals(<int>[0, 10, 20, 30, 40]));
+
+        final view = result['view'] as Int32List?;
+        expect(view, isNotNull);
+        expect(view!.offsetInBytes, 4);
+        expect(view.lengthInBytes, 12);
+        expect(view, orderedEquals(<int>[10, 20, 30]));
+        expect(view.buffer, ints!.buffer);
+
+        await manager.stop();
+      },
+      timeout: const Timeout(Duration(seconds: 15)),
     );
 
     test(

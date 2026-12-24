@@ -1,7 +1,7 @@
 import 'dart:js_interop';
 import 'dart:typed_data';
 
-/// Extract JSArrayBuffers from Dart ByteBuffer/Uint8List objects for
+/// Extract JSArrayBuffers from Dart ByteBuffer/TypedData objects for
 /// zero-copy transfer via `postMessage`.
 JSArray<JSArrayBuffer> extractArrayBuffers(List<Object> transferables) {
   final buffers = <JSArrayBuffer>[];
@@ -14,7 +14,7 @@ JSArray<JSArrayBuffer> extractArrayBuffers(List<Object> transferables) {
       buffers.add(item);
     } else if (item is ByteBuffer) {
       buffers.add(item.toJS);
-    } else if (item is Uint8List) {
+    } else if (item is TypedData) {
       buffers.add(item.buffer.toJS);
     }
     // Ignore non-transferable items silently

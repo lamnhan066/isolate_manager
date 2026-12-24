@@ -2,6 +2,8 @@ import 'dart:collection';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:isolate_manager/src/utils/print.dart';
+
 /// Wire envelope returned by [encodeNativeTransferPayload] when the payload
 /// references at least one transfer packet.
 class NativeTransferEnvelope {
@@ -17,8 +19,9 @@ class NativeTransferEnvelope {
 
 /// Reference to a transferable value stored in a packet.
 ///
-/// [kind] is one of `'ttd'` (materialized [TransferableTypedData] itself),
-/// `'bb'` ([ByteBuffer]) or `'u8'` ([Uint8List] view).
+/// [kind] is `'ttd'` (materialized [TransferableTypedData] itself), `'bb'`
+/// ([ByteBuffer]), or a typed-data view tag such as `'u8'` ([Uint8List]),
+/// `'i32'` ([Int32List]) or `'bd'` ([ByteData]).
 class NativeTransferRef {
   /// Creates a reference to a transferable value inside a packet.
   const NativeTransferRef(
@@ -28,7 +31,7 @@ class NativeTransferRef {
     this.lengthInBytes,
   );
 
-  /// One of `'ttd'`, `'bb'` or `'u8'`.
+  /// Transferable kind tag.
   final String kind;
 
   /// Index into [NativeTransferEnvelope.packets].
@@ -77,8 +80,9 @@ class NativeTransferMap {
   final List<Object?> entries;
 }
 
-/// Encodes selected [Uint8List]/[ByteBuffer]/[TransferableTypedData] values
-/// into [TransferableTypedData] references for native isolate transport.
+/// Encodes selected [TypedData] views/[ByteBuffer]/[TransferableTypedData]
+/// values into [TransferableTypedData] references for native isolate
+/// transport.
 ///
 /// Containers are copied only when a descendant changes, so untouched
 /// subtrees keep their identity and runtime type.
@@ -91,12 +95,22 @@ dynamic encodeNativeTransferPayload(
   final targetBuffers = HashSet<ByteBuffer>();
   final targetTransferables = HashSet<TransferableTypedData>.identity();
   for (final transferable in transferables) {
-    if (transferable is ByteBuffer) {
-      targetBuffers.add(transferable);
-    } else if (transferable is Uint8List) {
-      targetBuffers.add(transferable.buffer);
-    } else if (transferable is TransferableTypedData) {
+    if (transferable is TransferableTypedData) {
       targetTransferables.add(transferable);
+    } else if (transferable is TypedData) {
+      targetBuffers.add(transferable.buffer);
+    } else if (transferable is ByteBuffer) {
+      targetBuffers.add(transferable);
+    } else {
+      assert(() {
+        debugPrinter(
+          () =>
+              'Ignoring unsupported transferable type: '
+              '${transferable.runtimeType}',
+          debug: true,
+        );
+        return true;
+      }(), 'Warn about unsupported transferables in debug mode.');
     }
   }
 
@@ -143,12 +157,14 @@ dynamic encodeNativeTransferPayload(
       );
     }
 
-    if (value is Uint8List) {
+    if (value is TypedData) {
       if (!targetBuffers.contains(value.buffer)) return value;
+      final kind = _typedDataKind(value);
+      if (kind == null) return value;
       return memo.putIfAbsent(
         value,
         () => NativeTransferRef(
-          'u8',
+          kind,
           ensurePacket(value.buffer),
           value.offsetInBytes,
           value.lengthInBytes,
@@ -169,9 +185,8 @@ dynamic encodeNativeTransferPayload(
       );
     }
 
-    // TypedData (Uint8List, Int32List, etc.) implements List<int> — must be
-    // checked before List so untouched views are returned as-is.
-    if (value is TypedData) return value;
+    // TypedData views (Uint8List, Int32List, etc.) implement List<int>; the
+    // guard above ensures untouched views are returned as-is.
 
     if (value is List) {
       final cached = memo[value];
@@ -244,16 +259,22 @@ dynamic decodeNativeTransferPayload(dynamic payload) {
   }
 
   dynamic decodeRef(NativeTransferRef ref) {
+    final kind = ref.kind;
     final index = ref.packetIndex;
-    if (index < 0 || index >= packets.length) {
-      throw StateError('Unknown transfer packet index: $index');
+    if (kind == 'ttd') {
+      if (index < 0 || index >= packets.length) {
+        throw StateError('Unknown transfer packet index: $index');
+      }
+      return packets[index];
     }
 
-    final kind = ref.kind;
-    if (kind == 'ttd') return packets[index];
-
-    if (kind != 'u8' && kind != 'bb') {
+    final elementSize = _elementSizeOf(kind);
+    if (elementSize == null) {
       throw StateError('Unknown transfer ref kind: $kind');
+    }
+
+    if (index < 0 || index >= packets.length) {
+      throw StateError('Unknown transfer packet index: $index');
     }
 
     final offset = ref.offsetInBytes;
@@ -261,6 +282,13 @@ dynamic decodeNativeTransferPayload(dynamic payload) {
     if (offset < 0 || length < 0) {
       throw StateError(
         'Invalid transfer range: offset=$offset, length=$length',
+      );
+    }
+
+    if (offset % elementSize != 0 || length % elementSize != 0) {
+      throw StateError(
+        'Invalid transfer range for $kind: offset=$offset, length=$length, '
+        'elementSize=$elementSize',
       );
     }
 
@@ -273,7 +301,7 @@ dynamic decodeNativeTransferPayload(dynamic payload) {
     }
 
     if (kind == 'bb') return buffer;
-    return Uint8List.view(buffer, offset, length);
+    return _typedDataView(kind, buffer, offset, length);
   }
 
   dynamic decodeValue(dynamic value) {
@@ -339,6 +367,24 @@ dynamic decodeNativeTransferPayload(dynamic payload) {
 /// keys), so typed iteration may lose the original value type.
 Map<Object?, Object?> emptyMapTemplate(Map<dynamic, dynamic> source) {
   if (source is Map<String, Uint8List>) return <String, Uint8List>{};
+  if (source is Map<String, Uint8ClampedList>) {
+    return <String, Uint8ClampedList>{};
+  }
+  if (source is Map<String, Int8List>) return <String, Int8List>{};
+  if (source is Map<String, Int16List>) return <String, Int16List>{};
+  if (source is Map<String, Uint16List>) return <String, Uint16List>{};
+  if (source is Map<String, Int32List>) return <String, Int32List>{};
+  if (source is Map<String, Uint32List>) return <String, Uint32List>{};
+  if (source is Map<String, Int64List>) return <String, Int64List>{};
+  if (source is Map<String, Uint64List>) return <String, Uint64List>{};
+  if (source is Map<String, Float32List>) return <String, Float32List>{};
+  if (source is Map<String, Float64List>) return <String, Float64List>{};
+  if (source is Map<String, ByteData>) return <String, ByteData>{};
+  if (source is Map<String, Float32x4List>) {
+    return <String, Float32x4List>{};
+  }
+  if (source is Map<String, Int32x4List>) return <String, Int32x4List>{};
+  if (source is Map<String, Float64x2List>) return <String, Float64x2List>{};
   if (source is Map<String, ByteBuffer>) return <String, ByteBuffer>{};
   if (source is Map<String, TransferableTypedData>) {
     return <String, TransferableTypedData>{};
@@ -355,7 +401,97 @@ Map<Object?, Object?> emptyMapTemplate(Map<dynamic, dynamic> source) {
   if (source is Map<int, Uint8List>) return <int, Uint8List>{};
   if (source is Map<int, Object?>) return <int, Object?>{};
   if (source is Map<Uint8List, int>) return <Uint8List, int>{};
+  if (source is Map<Int32List, int>) return <Int32List, int>{};
+  if (source is Map<ByteData, int>) return <ByteData, int>{};
   if (source is Map<ByteBuffer, int>) return <ByteBuffer, int>{};
   if (source is Map<String, Object?>) return <String, Object?>{};
   return <Object?, Object?>{};
+}
+
+String? _typedDataKind(TypedData view) {
+  if (view is Uint8List) return 'u8';
+  if (view is Uint8ClampedList) return 'u8c';
+  if (view is Int8List) return 'i8';
+  if (view is Int16List) return 'i16';
+  if (view is Uint16List) return 'u16';
+  if (view is Int32List) return 'i32';
+  if (view is Uint32List) return 'u32';
+  if (view is Int64List) return 'i64';
+  if (view is Uint64List) return 'u64';
+  if (view is Float32List) return 'f32';
+  if (view is Float64List) return 'f64';
+  if (view is ByteData) return 'bd';
+  if (view is Float32x4List) return 'f32x4';
+  if (view is Int32x4List) return 'i32x4';
+  if (view is Float64x2List) return 'f64x2';
+  return null;
+}
+
+int? _elementSizeOf(String kind) {
+  switch (kind) {
+    case 'bb':
+    case 'u8':
+    case 'u8c':
+    case 'i8':
+    case 'bd':
+      return 1;
+    case 'i16':
+    case 'u16':
+      return 2;
+    case 'i32':
+    case 'u32':
+    case 'f32':
+      return 4;
+    case 'i64':
+    case 'u64':
+    case 'f64':
+      return 8;
+    case 'f32x4':
+    case 'i32x4':
+    case 'f64x2':
+      return 16;
+    default:
+      return null;
+  }
+}
+
+TypedData _typedDataView(
+  String kind,
+  ByteBuffer buffer,
+  int offset,
+  int length,
+) {
+  switch (kind) {
+    case 'u8':
+      return Uint8List.view(buffer, offset, length);
+    case 'u8c':
+      return Uint8ClampedList.view(buffer, offset, length);
+    case 'i8':
+      return Int8List.view(buffer, offset, length);
+    case 'i16':
+      return Int16List.view(buffer, offset, length ~/ 2);
+    case 'u16':
+      return Uint16List.view(buffer, offset, length ~/ 2);
+    case 'i32':
+      return Int32List.view(buffer, offset, length ~/ 4);
+    case 'u32':
+      return Uint32List.view(buffer, offset, length ~/ 4);
+    case 'i64':
+      return Int64List.view(buffer, offset, length ~/ 8);
+    case 'u64':
+      return Uint64List.view(buffer, offset, length ~/ 8);
+    case 'f32':
+      return Float32List.view(buffer, offset, length ~/ 4);
+    case 'f64':
+      return Float64List.view(buffer, offset, length ~/ 8);
+    case 'bd':
+      return ByteData.view(buffer, offset, length);
+    case 'f32x4':
+      return Float32x4List.view(buffer, offset, length ~/ 16);
+    case 'i32x4':
+      return Int32x4List.view(buffer, offset, length ~/ 16);
+    case 'f64x2':
+      return Float64x2List.view(buffer, offset, length ~/ 16);
+  }
+  throw StateError('Unknown transfer ref kind: $kind');
 }

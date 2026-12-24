@@ -1,11 +1,24 @@
 @TestOn('vm')
 library;
 
+import 'dart:async';
 import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:isolate_manager/src/utils/native_transferable_codec.dart';
 import 'package:test/test.dart';
+
+({T result, List<String> logs}) _capturePrints<T>(T Function() body) {
+  final logs = <String>[];
+  late T result;
+  runZoned<dynamic>(
+    () => result = body(),
+    zoneSpecification: ZoneSpecification(
+      print: (_, _, _, line) => logs.add(line),
+    ),
+  );
+  return (result: result, logs: logs);
+}
 
 void main() {
   group('native transferable codec', () {
@@ -215,12 +228,43 @@ void main() {
     test('unknown transferable type makes target sets empty → identity', () {
       final payload = <String, Object?>{'x': 1};
 
-      final encoded = encodeNativeTransferPayload(
-        payload,
-        transferables: <Object>['not a buffer or TTD'],
+      final captured = _capturePrints(
+        () => encodeNativeTransferPayload(
+          payload,
+          transferables: <Object>['not a buffer or TTD'],
+        ),
       );
-      expect(identical(encoded, payload), isTrue);
+      expect(identical(captured.result, payload), isTrue);
+      expect(
+        captured.logs,
+        contains(contains('Ignoring unsupported transferable')),
+      );
     });
+
+    test(
+      'unsupported transferable is ignored while valid sibling transfers',
+      () {
+        final source = Uint8List.fromList(<int>[1, 2, 3]);
+        final payload = <String, Object?>{'bytes': source};
+
+        final captured = _capturePrints(
+          () => encodeNativeTransferPayload(
+            payload,
+            transferables: <Object>['junk', source.buffer],
+          ),
+        );
+        expect(captured.result, isA<NativeTransferEnvelope>());
+        expect(
+          captured.logs,
+          contains(contains('Ignoring unsupported transferable')),
+        );
+
+        final decoded =
+            decodeNativeTransferPayload(captured.result)
+                as Map<String, Object?>;
+        expect(decoded['bytes']! as Uint8List, orderedEquals(<int>[1, 2, 3]));
+      },
+    );
 
     test('decode: non-envelope payload returns as-is', () {
       expect(decodeNativeTransferPayload('hello'), 'hello');
@@ -512,6 +556,216 @@ void main() {
 
       expect(decoded.offsetInBytes, 2);
       expect(decoded.lengthInBytes, 2);
+    });
+
+    test('round-trips Int32List view over targeted buffer', () {
+      final backing = Int32List.fromList(<int>[10, 20, 30, 40, 50]);
+      final view = Int32List.view(backing.buffer, 8, 3);
+      final payload = <String, Object?>{'ints': view};
+
+      final encoded = encodeNativeTransferPayload(
+        payload,
+        transferables: <Object>[backing.buffer],
+      );
+      expect(encoded, isA<NativeTransferEnvelope>());
+
+      final decoded =
+          decodeNativeTransferPayload(encoded) as Map<String, Object?>;
+      final decodedView = decoded['ints']! as Int32List;
+      expect(decodedView.offsetInBytes, 8);
+      expect(decodedView.lengthInBytes, 12);
+      expect(decodedView, orderedEquals(<int>[30, 40, 50]));
+    });
+
+    test('round-trips ByteData view preserving offset and bytes', () {
+      final backing = Uint8List.fromList(
+        List<int>.generate(8, (i) => i * 10),
+      );
+      final view = ByteData.view(backing.buffer, 2, 4);
+      final payload = <String, Object?>{'data': view};
+
+      final encoded = encodeNativeTransferPayload(
+        payload,
+        transferables: <Object>[backing.buffer],
+      );
+
+      final decoded =
+          decodeNativeTransferPayload(encoded) as Map<String, Object?>;
+      final decodedView = decoded['data']! as ByteData;
+      expect(decodedView.offsetInBytes, 2);
+      expect(decodedView.lengthInBytes, 4);
+      expect(
+        List<int>.generate(4, decodedView.getUint8),
+        orderedEquals(<int>[20, 30, 40, 50]),
+      );
+    });
+
+    test('round-trips Float64List and Uint16List views', () {
+      final doubles = Float64List.fromList(<double>[1.5, 2.5, 3.5]);
+      final doublesView = Float64List.view(doubles.buffer, 8, 2);
+      final shorts = Uint16List.fromList(<int>[1, 2, 3, 4]);
+      final shortsView = Uint16List.view(shorts.buffer, 2, 3);
+      final payload = <String, Object?>{
+        'doubles': doublesView,
+        'shorts': shortsView,
+      };
+
+      final encoded = encodeNativeTransferPayload(
+        payload,
+        transferables: <Object>[doubles.buffer, shorts.buffer],
+      );
+
+      final decoded =
+          decodeNativeTransferPayload(encoded) as Map<String, Object?>;
+      final decodedDoubles = decoded['doubles']! as Float64List;
+      expect(decodedDoubles.offsetInBytes, 8);
+      expect(decodedDoubles.lengthInBytes, 16);
+      expect(decodedDoubles, orderedEquals(<double>[2.5, 3.5]));
+
+      final decodedShorts = decoded['shorts']! as Uint16List;
+      expect(decodedShorts.offsetInBytes, 2);
+      expect(decodedShorts.lengthInBytes, 6);
+      expect(decodedShorts, orderedEquals(<int>[2, 3, 4]));
+    });
+
+    test('aliases views of same buffer across kinds', () {
+      final backing = Uint8List.fromList(
+        List<int>.generate(8, (i) => i + 1),
+      );
+      final bytesView = Uint8List.view(backing.buffer);
+      final intView = Int32List.view(backing.buffer, 0, 2);
+      final payload = <String, Object?>{
+        'bytes': bytesView,
+        'ints': intView,
+      };
+
+      final encoded = encodeNativeTransferPayload(
+        payload,
+        transferables: <Object>[backing.buffer],
+      );
+      final decoded =
+          decodeNativeTransferPayload(encoded) as Map<String, Object?>;
+      final decodedBytes = decoded['bytes']! as Uint8List;
+      final decodedInts = decoded['ints']! as Int32List;
+
+      expect(decodedBytes.buffer, decodedInts.buffer);
+      decodedBytes[0] = 0x7F;
+      expect(
+        decodedInts[0],
+        ByteData.sublistView(decodedBytes).getInt32(0, Endian.host),
+      );
+    });
+
+    test('round-trips Float32x4List view', () {
+      final backing = Float32x4List.fromList(<Float32x4>[
+        Float32x4(1, 2, 3, 4),
+        Float32x4(5, 6, 7, 8),
+      ]);
+      final view = Float32x4List.view(backing.buffer, 16, 1);
+      final payload = <String, Object?>{'simd': view};
+
+      final encoded = encodeNativeTransferPayload(
+        payload,
+        transferables: <Object>[backing.buffer],
+      );
+
+      final decoded =
+          decodeNativeTransferPayload(encoded) as Map<String, Object?>;
+      final decodedView = decoded['simd']! as Float32x4List;
+      expect(decodedView.offsetInBytes, 16);
+      expect(decodedView.lengthInBytes, 16);
+      expect(decodedView.length, 1);
+      expect(decodedView[0].x, 5);
+      expect(decodedView[0].w, 8);
+    });
+
+    test('transfers buffer used only as Map key', () {
+      final source = Uint8List.fromList(<int>[1, 2, 3, 4]);
+      final payload = <ByteBuffer, int>{source.buffer: 7};
+
+      final encoded =
+          encodeNativeTransferPayload(
+                payload,
+                transferables: <Object>[source.buffer],
+              )
+              as NativeTransferEnvelope;
+      expect(encoded.packets.length, 1);
+
+      final decoded = decodeNativeTransferPayload(encoded);
+      expect(decoded, isA<Map<ByteBuffer, int>>());
+      final map = decoded as Map<ByteBuffer, int>;
+      expect(map.length, 1);
+      final key = map.keys.single;
+      expect(key.lengthInBytes, 4);
+      expect(Uint8List.view(key), orderedEquals(<int>[1, 2, 3, 4]));
+      expect(map.values.single, 7);
+    });
+
+    test('transfers Uint8List used as Map key', () {
+      final source = Uint8List.fromList(<int>[5, 6]);
+      final payload = <Uint8List, int>{source: 9};
+
+      final encoded =
+          encodeNativeTransferPayload(
+                payload,
+                transferables: <Object>[source.buffer],
+              )
+              as NativeTransferEnvelope;
+      expect(encoded.packets.length, 1);
+
+      final decoded = decodeNativeTransferPayload(encoded);
+      expect(decoded, isA<Map<Uint8List, int>>());
+      final map = decoded as Map<Uint8List, int>;
+      expect(map.length, 1);
+      expect(map.keys.single, orderedEquals(<int>[5, 6]));
+      expect(map.values.single, 9);
+    });
+
+    test('accepts Int32List directly in transferables', () {
+      final ints = Int32List.fromList(<int>[1, -2, 3]);
+      final payload = <String, Object?>{'ints': ints};
+
+      final encoded = encodeNativeTransferPayload(
+        payload,
+        transferables: <Object>[ints],
+      );
+      expect(encoded, isA<NativeTransferEnvelope>());
+
+      final decoded =
+          decodeNativeTransferPayload(encoded) as Map<String, Object?>;
+      expect(decoded['ints'], isA<Int32List>());
+      expect(decoded['ints']! as Int32List, orderedEquals(<int>[1, -2, 3]));
+    });
+
+    test('decode: misaligned or indivisible typed view throws StateError', () {
+      NativeTransferEnvelope envelope(NativeTransferRef ref) =>
+          NativeTransferEnvelope(
+            ref,
+            <TransferableTypedData>[
+              TransferableTypedData.fromList([Uint8List(8)]),
+            ],
+          );
+
+      expect(
+        () => decodeNativeTransferPayload(
+          envelope(const NativeTransferRef('i32', 0, 2, 4)),
+        ),
+        throwsStateError,
+      );
+      expect(
+        () => decodeNativeTransferPayload(
+          envelope(const NativeTransferRef('i32', 0, 0, 6)),
+        ),
+        throwsStateError,
+      );
+
+      final valid =
+          decodeNativeTransferPayload(
+                envelope(const NativeTransferRef('i32', 0, 4, 4)),
+              )
+              as Int32List;
+      expect(valid.offsetInBytes, 4);
+      expect(valid.lengthInBytes, 4);
     });
 
     test('decode: malformed map entries throw StateError', () {
