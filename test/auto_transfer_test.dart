@@ -1,3 +1,8 @@
+// Auto-transfer tests run in Future mode on web, where transferables are
+// unsupported, so they run on VM only.
+@TestOn('vm')
+library;
+
 import 'dart:collection';
 import 'dart:typed_data';
 
