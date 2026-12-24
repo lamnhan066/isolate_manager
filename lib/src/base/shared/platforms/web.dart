@@ -15,6 +15,7 @@ Future<R> platformExecuteImpl<R extends Object?, P extends Object?>({
   required Object? workerParams,
   required bool priority,
   required bool enableWasmConverter,
+  List<Object>? transferables,
 }) async {
   final isWorker = manager.workerName != '';
   final isDebug = manager.isDebug;
@@ -42,11 +43,11 @@ Future<R> platformExecuteImpl<R extends Object?, P extends Object?>({
     finalParams = finalParams.unwrap;
   }
 
-  var result = await manager.compute([
-    workerFunction,
-    finalParams,
-    isUseIsolateType,
-  ], priority: priority);
+  var result = await manager.compute(
+    [workerFunction, finalParams, isUseIsolateType],
+    priority: priority,
+    transferables: transferables,
+  );
 
   // Encode to IsolateType.
   if (isImTypeSubtype<R>()) {

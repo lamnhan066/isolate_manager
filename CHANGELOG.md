@@ -12,6 +12,7 @@
   * WASM worker `sendResult` omits transferables by default unless `enableWasmTransferables` is enabled.
   * Expose `enableWasmTransferables` on `IsolateManagerController` and `IsolateManagerFunction.customFunction` / `workerFunction` for isolate-to-main WASM transfers.
 * `AutoTransferExtension` now traverses `Map` keys and values, `Set`s and other `Iterable`s.
+* Accept optional `transferables` in `IsolateManagerShared.compute` / `call` and in the one-shot helpers `IsolateManager.run`, `runFunction`, and `runCustomFunction`.
 * Docs: correct native transferable copy semantics (the codec copies the whole underlying buffer once into a `TransferableTypedData` and the source buffer remains usable; a pre-built `TransferableTypedData` skips that copy but is consumed on send).
 
 ## 6.3.2

@@ -498,6 +498,8 @@ On **native (VM)** the codec copies the whole underlying buffer once into a `Tra
 
 On web, transfer lists require a Worker via `workerName`. Without `workerName` (Future mode), passing transferables to `compute()` or `sendResult` rejects with an `UnsupportedError`.
 
+`transferables` is also accepted by `IsolateManagerShared.compute` / `IsolateManagerShared.call` and the one-shot helpers `IsolateManager.run`, `IsolateManager.runFunction`, and `IsolateManager.runCustomFunction`.
+
 #### Auto-extraction with `sendResultWithAutoTransfer`
 
 Inside a custom isolate, the `AutoTransferExtension` recursively finds every `TypedData` / `ByteBuffer` in the result — including inside `Map` keys and values, `List`s, `Set`s and other `Iterable`s — and adds their buffers to the `transferables` list. Fields of custom objects and records are not traversed. Note: the native codec currently rewrites transfer references only inside `List` and `Map` containers, so buffers found only inside a `Set` or other `Iterable` are copied normally. No manual bookkeeping needed:

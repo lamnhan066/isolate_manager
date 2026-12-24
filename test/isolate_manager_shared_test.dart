@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:isolate_manager/isolate_manager.dart';
 import 'package:test/test.dart';
@@ -413,6 +414,44 @@ void main() async {
 
     await isolates.stop();
   });
+
+  test('compute and call accept transferables', () async {
+    final isolates = IsolateManager.createShared(
+      useWorker: true,
+      subPath: 'workers',
+    );
+    await isolates.start();
+
+    final bytes = Uint8List.fromList(<int>[1, 2, 3, 4]);
+    final computeResult = await isolates
+        .compute(
+          aDynamicMap,
+          <String, dynamic>{'bytes': bytes},
+          transferables: <Object>[bytes.buffer],
+        )
+        .timeout(const Duration(seconds: 15));
+    expect(computeResult, isA<Map<dynamic, dynamic>>());
+    expect(computeResult['bytes'], isA<Uint8List>());
+    expect(
+      computeResult['bytes'] as Uint8List,
+      orderedEquals(<int>[1, 2, 3, 4]),
+    );
+
+    final callBytes = Uint8List.fromList(<int>[5, 6, 7]);
+    final callResult = await isolates(
+      aDynamicMap,
+      <String, dynamic>{'bytes': callBytes},
+      transferables: <Object>[callBytes.buffer],
+    ).timeout(const Duration(seconds: 15));
+    expect(callResult, isA<Map<dynamic, dynamic>>());
+    expect(callResult['bytes'], isA<Uint8List>());
+    expect(
+      callResult['bytes'] as Uint8List,
+      orderedEquals(<int>[5, 6, 7]),
+    );
+
+    await isolates.stop();
+  }, timeout: const Timeout(Duration(seconds: 30)));
 
   test('Pause and restart after stop should throw', () async {
     final isolates = IsolateManager.createShared();

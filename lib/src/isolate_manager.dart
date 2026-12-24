@@ -171,6 +171,9 @@ class IsolateManager<R, P> {
   /// );
   /// ```
   ///
+  /// [transferables] - Optional list of transferable objects forwarded to
+  /// [compute]. See [compute] for supported types and platform behavior.
+  ///
   /// Set [isDebug] to `true` to enable debug logging.
   static Future<R> run<R>(
     FutureOr<R> Function() computation, {
@@ -181,6 +184,7 @@ class IsolateManager<R, P> {
     IsolateConverter<R>? workerConverter,
     bool enableWasmConverter = true,
     bool enableWasmTransferables = false,
+    List<Object>? transferables,
     bool isDebug = false,
   }) {
     return runFunction<R, Object?>(
@@ -192,6 +196,7 @@ class IsolateManager<R, P> {
       workerConverter: workerConverter,
       enableWasmConverter: enableWasmConverter,
       enableWasmTransferables: enableWasmTransferables,
+      transferables: transferables,
       isDebug: isDebug,
     );
   }
@@ -223,6 +228,9 @@ class IsolateManager<R, P> {
   /// final result = await IsolateManager.runFunction(fibonacciRecursive, 40);
   /// ```
   ///
+  /// [transferables] - Optional list of transferable objects forwarded to
+  /// [compute]. See [compute] for supported types and platform behavior.
+  ///
   /// Set [isDebug] to `true` to enable debug logging.
   static Future<R> runFunction<R, P>(
     IsolateFunction<R, P> function,
@@ -233,6 +241,7 @@ class IsolateManager<R, P> {
     IsolateConverter<R>? workerConverter,
     bool enableWasmConverter = true,
     bool enableWasmTransferables = false,
+    List<Object>? transferables,
     bool isDebug = false,
   }) async {
     final im = IsolateManager<R, P>.create(
@@ -248,7 +257,7 @@ class IsolateManager<R, P> {
 
     await im.start();
     try {
-      return await im.compute(parameter);
+      return await im.compute(parameter, transferables: transferables);
     } finally {
       await im.stop();
     }
@@ -297,6 +306,9 @@ class IsolateManager<R, P> {
   /// );
   /// ```
   ///
+  /// [transferables] - Optional list of transferable objects forwarded to
+  /// [compute]. See [compute] for supported types and platform behavior.
+  ///
   /// Set [isDebug] to `true` to enable debug logging.
   static Future<R> runCustomFunction<R, P>(
     IsolateCustomFunction function,
@@ -308,6 +320,7 @@ class IsolateManager<R, P> {
     IsolateCallback<R>? callback,
     bool enableWasmConverter = true,
     bool enableWasmTransferables = false,
+    List<Object>? transferables,
     bool isDebug = false,
   }) async {
     final im = IsolateManager<R, P>.createCustom(
@@ -323,7 +336,11 @@ class IsolateManager<R, P> {
 
     await im.start();
     try {
-      return await im.compute(parameter, callback: callback);
+      return await im.compute(
+        parameter,
+        callback: callback,
+        transferables: transferables,
+      );
     } finally {
       await im.stop();
     }

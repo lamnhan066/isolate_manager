@@ -8,6 +8,21 @@ import 'dart:typed_data';
 import 'package:isolate_manager/isolate_manager.dart';
 import 'package:test/test.dart';
 
+import 'functions.dart';
+
+Future<({T result, List<String> logs})> _captureWithLogs<T>(
+  Future<T> Function() body,
+) async {
+  final logs = <String>[];
+  final result = await runZoned<Future<T>>(
+    body,
+    zoneSpecification: ZoneSpecification(
+      print: (_, _, _, line) => logs.add(line),
+    ),
+  );
+  return (result: result, logs: logs);
+}
+
 @pragma('vm:entry-point')
 Map<String, Object?> echoMap(Map<String, Object?> value) => value;
 
@@ -313,6 +328,113 @@ void main() {
         await manager.stop();
       },
       timeout: const Timeout(Duration(seconds: 20)),
+    );
+
+    test(
+      'runFunction forwards transferables',
+      () async {
+        final data = Uint8List.fromList(<int>[1, 2, 3, 4]);
+        final captured = await _captureWithLogs(
+          () => IsolateManager.runFunction(
+            identityBytes,
+            data,
+            transferables: <Object>['not-a-transferable', data.buffer],
+          ).timeout(const Duration(seconds: 15)),
+        );
+
+        expect(
+          captured.logs,
+          contains(contains('Ignoring unsupported transferable')),
+        );
+        final result = captured.result;
+        expect(result, isA<Uint8List>());
+        expect(result, orderedEquals(<int>[1, 2, 3, 4]));
+      },
+      timeout: const Timeout(Duration(seconds: 20)),
+    );
+
+    test(
+      'run forwards transferables',
+      () async {
+        final data = Uint8List.fromList(<int>[5, 6, 7]);
+        final captured = await _captureWithLogs(
+          () => IsolateManager.run(
+            () => identityBytes(data),
+            workerParameter: data,
+            transferables: <Object>['not-a-transferable', data.buffer],
+          ).timeout(const Duration(seconds: 15)),
+        );
+
+        expect(
+          captured.logs,
+          contains(contains('Ignoring unsupported transferable')),
+        );
+        final result = captured.result;
+        expect(result, isA<Uint8List>());
+        expect(result, orderedEquals(<int>[5, 6, 7]));
+      },
+      timeout: const Timeout(Duration(seconds: 20)),
+    );
+
+    test(
+      'runCustomFunction forwards transferables',
+      () async {
+        final data = Uint8List.fromList(<int>[1, 2, 3, 250]);
+        final captured = await _captureWithLogs(
+          () => IsolateManager.runCustomFunction<Uint8List, Uint8List>(
+            isolateFunctionBytes,
+            data,
+            transferables: <Object>['not-a-transferable', data.buffer],
+          ).timeout(const Duration(seconds: 15)),
+        );
+
+        expect(
+          captured.logs,
+          contains(contains('Ignoring unsupported transferable')),
+        );
+        expect(captured.result, orderedEquals(<int>[2, 3, 4, 251]));
+      },
+      timeout: const Timeout(Duration(seconds: 20)),
+    );
+
+    test(
+      'IsolateManagerShared compute and call forward transferables',
+      () async {
+        final shared = IsolateManagerShared();
+        await shared.start();
+
+        final first = Uint8List.fromList(<int>[1, 2, 3]);
+        final captured = await _captureWithLogs(
+          () => shared
+              .compute(
+                identityBytes,
+                first,
+                transferables: <Object>['not-a-transferable', first.buffer],
+              )
+              .timeout(const Duration(seconds: 15)),
+        );
+
+        expect(
+          captured.logs,
+          contains(contains('Ignoring unsupported transferable')),
+        );
+        final computeResult = captured.result;
+        expect(computeResult, isA<Uint8List>());
+        expect(computeResult, orderedEquals(<int>[1, 2, 3]));
+
+        final second = Uint8List.fromList(<int>[4, 5, 6]);
+        final callResult = await shared(
+          identityBytes,
+          second,
+          transferables: <Object>[second.buffer],
+        ).timeout(const Duration(seconds: 15));
+
+        expect(callResult, isA<Uint8List>());
+        expect(callResult, orderedEquals(<int>[4, 5, 6]));
+
+        await shared.stop();
+      },
+      timeout: const Timeout(Duration(seconds: 30)),
     );
   });
 }
