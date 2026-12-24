@@ -9,14 +9,14 @@ import 'package:isolate_manager/src/isolate_manager.dart';
 /// - TransferableTypedData on native platforms (when transferables are provided)
 /// - ArrayBuffer transfer list on web platforms
 extension AutoTransferExtension<R, P> on IsolateManagerController<R, P> {
-  /// Send result with automatic zero-copy transfer detection.
+  /// Send result with automatic transfer detection.
   ///
   /// Automatically finds transferables in [result] by traversing [Map] keys and
   /// values and [Iterable]s (lists, sets and lazy iterables). Fields of custom
   /// objects and records are not traversed.
   ///
   /// On web: Extracts ArrayBuffers from TypedData/ByteBuffer in [result]
-  /// On native: Uses TransferableTypedData for extracted buffers
+  /// On native: Adds buffer references for the transfer codec
   ///
   /// Example:
   /// ```dart
@@ -31,8 +31,8 @@ extension AutoTransferExtension<R, P> on IsolateManagerController<R, P> {
   /// Recursively extract transferable objects from a data structure.
   ///
   /// Traverses [Map] keys and values and [Iterable]s (lists, sets and lazy
-  /// iterables) to find TypedData/ByteBuffer objects and collects them for
-  /// zero-copy transfer. Records and fields of custom objects are ignored.
+  /// iterables) to find TypedData/ByteBuffer objects and collects their
+  /// buffers for transfer. Records and fields of custom objects are ignored.
   List<Object> _extractTransferables(dynamic data) {
     final transferables = <Object>[];
     final visited = HashSet<Object?>.identity();

@@ -802,6 +802,19 @@ class IsolateManager<R, P> {
   ///       return true;
   ///  });
   /// ```
+  ///
+  /// [transferables] - Optional list of `TransferableTypedData`, `TypedData`
+  /// views, or `ByteBuffer`s to transfer with the payload. On native (VM) the
+  /// codec copies the whole underlying buffer once into a
+  /// `TransferableTypedData` and sends it in O(1); the source buffer remains
+  /// usable afterwards. On web with dart2js the buffers are transferred via
+  /// the `postMessage` transfer list, which requires a Worker via [workerName]
+  /// (Future mode without `workerName` rejects transferables with
+  /// `UnsupportedError`). On WASM transferables are omitted by default unless
+  /// `enableWasmTransferables` is `true`. Unsupported items are ignored with a
+  /// debug warning in debug builds.
+  ///
+  /// [call] and [sendMessage] delegate to [compute] with the same parameters.
   Future<R> compute(
     P params, {
     IsolateCallback<R>? callback,
