@@ -500,7 +500,7 @@ On web, transfer lists require a Worker via `workerName`. Without `workerName` (
 
 #### Auto-extraction with `sendResultWithAutoTransfer`
 
-Inside a custom isolate, the `AutoTransferExtension` recursively finds every `TypedData` / `ByteBuffer` in the result and transfers them automatically — no manual bookkeeping needed:
+Inside a custom isolate, the `AutoTransferExtension` recursively finds every `TypedData` / `ByteBuffer` in the result — including inside `Map` keys and values, `List`s, `Set`s and other `Iterable`s — and transfers them automatically. Fields of custom objects and records are not traversed. No manual bookkeeping needed:
 
 ```dart
 import 'package:isolate_manager/isolate_manager.dart';
@@ -516,7 +516,8 @@ void processingWorker(dynamic params) {
       output[i] = (input[i] + 1) % 256;
     }
 
-    // Finds all TypedData/ByteBuffer values in the map and transfers them zero-copy.
+    // Finds TypedData/ByteBuffer values inside Maps (keys/values), Lists, Sets
+    // and other Iterables and transfers them zero-copy.
     controller.sendResultWithAutoTransfer({'result': output, 'size': output.length});
   });
 

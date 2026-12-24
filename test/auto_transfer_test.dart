@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:typed_data';
 
 import 'package:isolate_manager/isolate_manager.dart';
@@ -55,6 +56,54 @@ void testWorkerTypedDataResult(dynamic params) {
     controller.sendResultWithAutoTransfer(<String, Object?>{
       'ints': backing,
       'view': view,
+    });
+  });
+
+  controller.initialized();
+}
+
+class _CustomBox {
+  _CustomBox(this.bytes);
+
+  final Uint8List bytes;
+}
+
+class _LazyIterable extends IterableBase<Uint8List> {
+  _LazyIterable(this.bytes);
+
+  final Uint8List bytes;
+
+  @override
+  Iterator<Uint8List> get iterator => <Uint8List>[bytes].iterator;
+}
+
+@pragma('vm:entry-point')
+void testWorkerContainersResult(dynamic params) {
+  final controller =
+      IsolateManagerController<Map<String, Object?>, Map<String, Object?>>(
+        params,
+      );
+
+  controller.onIsolateMessage.listen((_) {
+    final setBytes = Uint8List.fromList(<int>[1, 2, 3]);
+    final setBuffer = Uint8List.fromList(<int>[4, 5]).buffer;
+    final lazyBytes = Uint8List.fromList(<int>[6, 7, 8]);
+    final keyBytes = Uint8List.fromList(<int>[9, 10]);
+    final nestedKeyBytes = Uint8List.fromList(<int>[11]);
+
+    controller.sendResultWithAutoTransfer(<String, Object?>{
+      'set': <Object?>{setBytes, setBuffer},
+      'lazy': _LazyIterable(lazyBytes),
+      'keyMap': <Object?, Object?>{keyBytes: 'key-value'},
+      'mixed': <Object?>[
+        <Object?, Object?>{
+          nestedKeyBytes: <String, Object?>{
+            'list': <Object?>[Uint8List(2)],
+          },
+        },
+      ],
+      'record': (Uint8List.fromList(<int>[12, 13]), 'label'),
+      'custom': _CustomBox(Uint8List.fromList(<int>[14, 15])),
     });
   });
 
@@ -196,6 +245,85 @@ void main() {
         expect(cycle, isNotNull);
         expect(identical(cycle![0], result), isTrue);
         expect(identical(cycle[1], cycle), isTrue);
+
+        await manager.stop();
+      },
+      timeout: const Timeout(Duration(seconds: 15)),
+    );
+
+    test(
+      'sendResultWithAutoTransfer traverses Sets, lazy Iterables and Map keys',
+      () async {
+        final manager = IsolateManager<
+          Map<String, Object?>,
+          Map<String, Object?>
+        >.createCustom(testWorkerContainersResult);
+        await manager.start();
+
+        final result = await manager.compute({'trigger': true});
+
+        final set = result['set'] as Set<Object?>?;
+        expect(set, isNotNull);
+        expect(set, hasLength(2));
+        expect(
+          set!.whereType<Uint8List>().single,
+          orderedEquals(<int>[1, 2, 3]),
+        );
+        expect(
+          Uint8List.view(set.whereType<ByteBuffer>().single),
+          orderedEquals(<int>[4, 5]),
+        );
+
+        final lazy = result['lazy'] as Iterable<Object?>?;
+        expect(lazy, isNotNull);
+        expect(lazy!.single! as Uint8List, orderedEquals(<int>[6, 7, 8]));
+
+        final keyMap = result['keyMap'] as Map<Object?, Object?>?;
+        expect(keyMap, isNotNull);
+        expect(keyMap, hasLength(1));
+        expect(
+          keyMap!.keys.single! as Uint8List,
+          orderedEquals(<int>[9, 10]),
+        );
+        expect(keyMap.values.single, 'key-value');
+
+        final mixed = result['mixed'] as List<Object?>?;
+        expect(mixed, isNotNull);
+        final mixedMap = mixed!.single! as Map<Object?, Object?>;
+        expect(
+          mixedMap.keys.single! as Uint8List,
+          orderedEquals(<int>[11]),
+        );
+        final nested = mixedMap.values.single! as Map<String, Object?>;
+        final nestedList = nested['list'] as List<Object?>?;
+        expect(nestedList, isNotNull);
+        expect(nestedList!.single! as Uint8List, orderedEquals(<int>[0, 0]));
+
+        await manager.stop();
+      },
+      timeout: const Timeout(Duration(seconds: 15)),
+    );
+
+    test(
+      'sendResultWithAutoTransfer leaves records and custom objects intact',
+      () async {
+        final manager = IsolateManager<
+          Map<String, Object?>,
+          Map<String, Object?>
+        >.createCustom(testWorkerContainersResult);
+        await manager.start();
+
+        final result = await manager.compute({'trigger': true});
+
+        final record = result['record'];
+        expect(record, isA<(Uint8List, String)>());
+        final (recordBytes, label) = record! as (Uint8List, String);
+        expect(recordBytes, orderedEquals(<int>[12, 13]));
+        expect(label, 'label');
+
+        final custom = result['custom'] as _CustomBox?;
+        expect(custom, isNotNull);
+        expect(custom!.bytes, orderedEquals(<int>[14, 15]));
 
         await manager.stop();
       },

@@ -11,6 +11,10 @@ import 'package:isolate_manager/src/isolate_manager.dart';
 extension AutoTransferExtension<R, P> on IsolateManagerController<R, P> {
   /// Send result with automatic zero-copy transfer detection.
   ///
+  /// Automatically finds transferables in [result] by traversing [Map] keys and
+  /// values and [Iterable]s (lists, sets and lazy iterables). Fields of custom
+  /// objects and records are not traversed.
+  ///
   /// On web: Extracts ArrayBuffers from TypedData/ByteBuffer in [result]
   /// On native: Uses TransferableTypedData for extracted buffers
   ///
@@ -26,8 +30,9 @@ extension AutoTransferExtension<R, P> on IsolateManagerController<R, P> {
 
   /// Recursively extract transferable objects from a data structure.
   ///
-  /// Searches through Maps and Lists to find TypedData/ByteBuffer objects
-  /// and collects them for zero-copy transfer.
+  /// Traverses [Map] keys and values and [Iterable]s (lists, sets and lazy
+  /// iterables) to find TypedData/ByteBuffer objects and collects them for
+  /// zero-copy transfer. Records and fields of custom objects are ignored.
   List<Object> _extractTransferables(dynamic data) {
     final transferables = <Object>[];
     final visited = HashSet<Object?>.identity();
@@ -36,15 +41,20 @@ extension AutoTransferExtension<R, P> on IsolateManagerController<R, P> {
       if (item is ByteBuffer) {
         if (visited.add(item)) transferables.add(item);
       } else if (item is TypedData) {
+        // TypedData (Uint8List, Int32List, etc.) implements List<int>, so it
+        // must be checked before Iterable.
         if (visited.add(item)) transferables.add(item.buffer);
       } else if (item is Map) {
         if (!visited.add(item)) return;
-        item.values.forEach(extract);
-      } else if (item is List) {
+        item.forEach((key, value) {
+          extract(key);
+          extract(value);
+        });
+      } else if (item is Iterable) {
         if (!visited.add(item)) return;
         item.forEach(extract);
       }
-      // Ignore other types
+      // Ignore other types; records and custom object fields are not traversed.
     }
 
     extract(data);
