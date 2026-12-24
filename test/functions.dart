@@ -332,3 +332,31 @@ void isolateFunctionBytes(dynamic params) {
     ),
   );
 }
+
+@isolateManagerCustomWorker
+void isolateFunctionBytesWithTransfer(dynamic params) {
+  unawaited(
+    IsolateManagerFunction.customFunction<Map<Object?, Object?>, Uint8List>(
+      params,
+      enableWasmTransferables: true,
+      onEvent: (controller, message) {
+        final processed = Uint8List.fromList(<int>[
+          for (final byte in message) (byte + 1) % 256,
+        ]);
+        final reversed = Uint8List.fromList(processed.reversed.toList());
+        final view =
+            processed.isEmpty
+                ? processed
+                : Uint8List.view(processed.buffer, 1, processed.length - 1);
+
+        controller.sendResultWithAutoTransfer(<String, Object?>{
+          'processed': processed,
+          'reversed': reversed,
+          'view': view,
+        });
+        return <String, Object?>{};
+      },
+      autoHandleResult: false,
+    ),
+  );
+}

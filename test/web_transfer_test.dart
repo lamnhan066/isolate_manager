@@ -359,6 +359,34 @@ void main() {
       await manager.stop();
     });
 
+    test('worker to main sendResultWithAutoTransfer transfers bytes', () async {
+      final manager =
+          IsolateManager<Map<Object?, Object?>, Uint8List>.createCustom(
+            isolateFunctionBytesWithTransfer,
+            workerName: 'workers/isolateFunctionBytesWithTransfer',
+          );
+      await manager.start();
+
+      final input = Uint8List.fromList(<int>[1, 2, 3, 4]);
+      final result = await manager
+          .compute(input)
+          .timeout(const Duration(seconds: 15));
+
+      final processed = result['processed'];
+      expect(processed, isA<Uint8List>());
+      expect(processed! as Uint8List, orderedEquals(<int>[2, 3, 4, 5]));
+
+      final reversed = result['reversed'];
+      expect(reversed, isA<Uint8List>());
+      expect(reversed! as Uint8List, orderedEquals(<int>[5, 4, 3, 2]));
+
+      final view = result['view'];
+      expect(view, isA<Uint8List>());
+      expect(view! as Uint8List, orderedEquals(<int>[3, 4, 5]));
+
+      await manager.stop();
+    }, timeout: const Timeout(Duration(seconds: 20)));
+
     test('Future mode compute rejects transferables and recovers', () async {
       // No workerName or mapping → Future mode (runs without a Worker).
       final manager = IsolateManager.create(
