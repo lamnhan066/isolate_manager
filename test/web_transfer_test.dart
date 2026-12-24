@@ -13,6 +13,30 @@ import 'functions.dart';
 
 const bool _isWasm = bool.fromEnvironment('dart.tool.dart2wasm');
 
+@pragma('vm:entry-point')
+Uint8List processBytesFuture(Uint8List data) {
+  final result = Uint8List(data.length);
+  for (var i = 0; i < data.length; i++) {
+    result[i] = (data[i] + 1) % 256;
+  }
+  return result;
+}
+
+@pragma('vm:entry-point')
+void rejectSendResultWorker(dynamic params) {
+  final controller =
+      IsolateManagerController<Map<String, Object?>, Map<String, Object?>>(
+        params,
+      );
+
+  controller.onIsolateMessage.listen((_) {
+    final bytes = Uint8List.fromList(<int>[1, 2, 3]);
+    controller.sendResultWithAutoTransfer(<String, Object?>{'bytes': bytes});
+  });
+
+  controller.initialized();
+}
+
 void main() {
   IsolateManager.addWorkerMapping(processBytes, 'workers/processBytes');
 
@@ -242,5 +266,53 @@ void main() {
 
       await manager.stop();
     });
+
+    test('Future mode compute rejects transferables and recovers', () async {
+      // No workerName or mapping → Future mode (runs without a Worker).
+      final manager = IsolateManager.create(
+        processBytesFuture,
+        enableWasmTransferables: true,
+      );
+      await manager.start();
+
+      final data = Uint8List(64);
+      for (var i = 0; i < data.length; i++) {
+        data[i] = i % 256;
+      }
+
+      final rejected = manager.compute(
+        data,
+        transferables: <Object>[data.buffer],
+      );
+      await expectLater(
+        rejected,
+        throwsA(isA<UnsupportedError>()),
+      ).timeout(const Duration(seconds: 10));
+
+      // The Future-mode isolate is freed after rejection and still works.
+      final result = await manager
+          .compute(data)
+          .timeout(const Duration(seconds: 10));
+      expect(result.length, data.length);
+      expect(result[0], 1);
+
+      await manager.stop();
+    }, timeout: const Timeout(Duration(seconds: 20)));
+
+    test('Future mode sendResult rejects transferables', () async {
+      final manager = IsolateManager<
+        Map<String, Object?>,
+        Map<String, Object?>
+      >.createCustom(rejectSendResultWorker, enableWasmTransferables: true);
+      await manager.start();
+
+      final future = manager.compute(<String, Object?>{'trigger': true});
+      await expectLater(
+        future,
+        throwsA(isA<UnsupportedError>()),
+      ).timeout(const Duration(seconds: 10));
+
+      await manager.stop();
+    }, timeout: const Timeout(Duration(seconds: 20)));
   });
 }

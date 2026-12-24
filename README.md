@@ -496,6 +496,8 @@ final result = await manager.compute(
 
 On **native (VM)** the buffer is wrapped in a `TransferableTypedData` and sent O(1) — no byte copying. On **web (dart2js)** the `ArrayBuffer` is transferred via the `postMessage` transfer list, also O(1), and the source buffer is **detached** (its `lengthInBytes` becomes 0) after the call returns.
 
+On web, transfer lists require a Worker via `workerName`. Without `workerName` (Future mode), passing transferables to `compute()` or `sendResult` rejects with an `UnsupportedError`.
+
 #### Auto-extraction with `sendResultWithAutoTransfer`
 
 Inside a custom isolate, the `AutoTransferExtension` recursively finds every `TypedData` / `ByteBuffer` in the result and transfers them automatically — no manual bookkeeping needed:

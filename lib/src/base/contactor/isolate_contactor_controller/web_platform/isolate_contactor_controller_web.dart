@@ -5,6 +5,10 @@ import 'package:isolate_manager/src/base/contactor/models/isolate_port.dart';
 import 'package:isolate_manager/src/base/isolate_contactor.dart';
 import 'package:isolate_manager/src/utils/print.dart';
 
+const _unsupportedTransferablesMessage =
+    'Transferables are not supported in Web Future mode. '
+    'Set workerName to use a Web Worker transfer list, or omit transferables.';
+
 /// Implementation of the [IsolateContactorController] on `web` using `Future`.
 class IsolateContactorControllerImplFuture<R, P>
     implements IsolateContactorControllerImpl<R, P> {
@@ -68,11 +72,15 @@ class IsolateContactorControllerImplFuture<R, P>
     if (_delegate.isClosed) return;
 
     if (transferables != null && transferables.isNotEmpty) {
-      debugPrinter(
-        () =>
-            '[Main App] transferables ignored in Web Future mode. Set workerName to use Worker transfer lists.',
-        debug: _debugMode,
-      );
+      final error = UnsupportedError(_unsupportedTransferablesMessage);
+      final stackTrace = StackTrace.current;
+      // Deliver after the caller subscribes to `onMessage` so both the active
+      // request future and its error listener receive the rejection.
+      scheduleMicrotask(() {
+        if (_mainStreamController.isClosed) return;
+        _mainStreamController.addError(error, stackTrace);
+      });
+      return;
     }
 
     _delegate.sink.add({IsolatePort.isolate: message});
@@ -90,11 +98,15 @@ class IsolateContactorControllerImplFuture<R, P>
     if (_delegate.isClosed) return;
 
     if (transferables != null && transferables.isNotEmpty) {
-      debugPrinter(
-        () =>
-            '[Isolate] transferables ignored in Web Future mode. Set workerName to use Worker transfer lists.',
-        debug: _debugMode,
+      // Route the error through the shared delegate so it reaches the main
+      // side's `_mainStreamController`.
+      sendResultError(
+        IsolateException(
+          UnsupportedError(_unsupportedTransferablesMessage),
+          StackTrace.current,
+        ),
       );
+      return;
     }
 
     _delegate.sink.add({IsolatePort.main: message});
