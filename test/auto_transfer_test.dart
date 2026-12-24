@@ -12,12 +12,13 @@ void testWorkerBufferAndList(dynamic params) {
       );
 
   controller.onIsolateMessage.listen((_) {
-    final bytes = Uint8List(8);
+    final bytes = Uint8List.fromList(<int>[1, 2, 3, 4, 5, 6, 7, 8]);
+    final listItem = Uint8List.fromList(<int>[9, 10, 11, 12]);
     // Result contains a ByteBuffer (covers ByteBuffer branch in _extractTransferables)
-    // and a List with a Uint8List (covers List branch in _extractTransferables).
+    // and a List with a Uint8List (covers Iterable branch in _extractTransferables).
     controller.sendResultWithAutoTransfer({
       'buffer': bytes.buffer,
-      'list': <Object>[Uint8List(4)],
+      'list': <Object?>[listItem],
     });
   });
 
@@ -120,18 +121,24 @@ void testWorker(dynamic params) {
   controller.onIsolateMessage.listen((message) {
     final data = message;
     final bytes = data['bytes'] as Uint8List?;
-    if (bytes == null) return;
+    final nested = data['nested'] as Map<Object?, Object?>?;
+    final more = nested?['more'] as Uint8List?;
+    if (bytes == null || more == null) return;
 
     // Process bytes
-    final result = Uint8List(bytes.length);
-    for (var i = 0; i < result.length; i++) {
-      result[i] = bytes[i] + 1;
-    }
+    final result = Uint8List.fromList(
+      <int>[for (final byte in bytes) (byte + 1) % 256],
+    );
+    final processedNested = Uint8List.fromList(
+      <int>[for (final byte in more) (byte + 1) % 256],
+    );
 
     // Use auto-transfer extension - automatically handles platform differences!
     controller.sendResultWithAutoTransfer({
       'processed': result,
+      'processedNested': processedNested,
       'size': result.length,
+      'nestedSize': processedNested.length,
     });
   });
 
@@ -153,8 +160,13 @@ void main() {
         final bytes2 = Uint8List(200);
 
         for (var i = 0; i < bytes1.length; i++) {
-          bytes1[i] = i;
+          bytes1[i] = (i + 1) % 256;
         }
+        for (var i = 0; i < bytes2.length; i++) {
+          bytes2[i] = (i + 101) % 256;
+        }
+        final expected1 = <int>[for (final byte in bytes1) (byte + 1) % 256];
+        final expected2 = <int>[for (final byte in bytes2) (byte + 1) % 256];
 
         Map<String, Object?>? result;
 
@@ -173,12 +185,17 @@ void main() {
         );
 
         expect(result, isNotNull);
-        expect(result!['size'], 100);
+        final actual = result!;
+        expect(actual['size'], 100);
+        expect(actual['nestedSize'], 200);
 
-        final processed = result!['processed'] as Uint8List?;
-        expect(processed, isNotNull);
-        expect(processed![0], 1); // First byte incremented
-        expect(processed[99], 100); // Last byte incremented
+        final processed = actual['processed'];
+        expect(processed, isA<Uint8List>());
+        expect(processed! as Uint8List, orderedEquals(expected1));
+
+        final processedNested = actual['processedNested'];
+        expect(processedNested, isA<Uint8List>());
+        expect(processedNested! as Uint8List, orderedEquals(expected2));
 
         await manager.stop();
       },
@@ -195,8 +212,22 @@ void main() {
 
         final result = await manager.compute({'trigger': true});
 
-        expect(result['buffer'], isA<ByteBuffer>());
-        expect(result['list'], isList);
+        final buffer = result['buffer'] as ByteBuffer?;
+        expect(buffer, isNotNull);
+        expect(buffer!.lengthInBytes, 8);
+        expect(
+          Uint8List.view(buffer),
+          orderedEquals(<int>[1, 2, 3, 4, 5, 6, 7, 8]),
+        );
+
+        final list = result['list'] as List<Object?>?;
+        expect(list, isNotNull);
+        expect(list, hasLength(1));
+        expect(list!.single, isA<Uint8List>());
+        expect(
+          list.single! as Uint8List,
+          orderedEquals(<int>[9, 10, 11, 12]),
+        );
 
         await manager.stop();
       },
@@ -329,21 +360,5 @@ void main() {
       },
       timeout: const Timeout(Duration(seconds: 15)),
     );
-
-    test('extractTransferables should find nested Uint8Lists', () {
-      // Create a test data structure with nested Uint8Lists
-      final testData = {
-        'data': Uint8List(10),
-        'nested': {'buffer': Uint8List(20).buffer, 'array': Uint8List(30)},
-        'list': [Uint8List(40), Uint8List(50)],
-      };
-
-      // Verify data structure contains transferable types
-      expect(testData['data'], isA<Uint8List>());
-      final nested = testData['nested'] as Map<String, Object?>?;
-      expect(nested, isNotNull);
-      expect(nested!['buffer'], isA<ByteBuffer>());
-      expect(nested['array'], isA<Uint8List>());
-    });
   });
 }

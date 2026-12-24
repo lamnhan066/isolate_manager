@@ -116,14 +116,16 @@ void main() {
     });
 
     test('ByteBuffer can be extracted to JSArrayBuffer', () {
-      final bytes = Uint8List(100);
-      final buffer = bytes.buffer;
+      final bytes = Uint8List.fromList(<int>[1, 2, 3, 4]);
 
-      // Verify we can get the buffer
-      expect(buffer.lengthInBytes, 100);
+      final buffers = extractArrayBuffers(<Object>[bytes.buffer]).toDart;
 
-      // This simulates what our extractArrayBuffers does
-      expect(buffer, isA<ByteBuffer>());
+      expect(buffers, hasLength(1));
+      expect(buffers.single.toDart.lengthInBytes, 4);
+      expect(
+        Uint8List.view(buffers.single.toDart),
+        orderedEquals(<int>[1, 2, 3, 4]),
+      );
     });
 
     test('extractArrayBuffers accepts TypedData views and ByteData', () {
@@ -219,7 +221,7 @@ void main() {
       );
     });
 
-    test('should accept JSArrayBuffer in transferables list', () async {
+    test('should accept raw JSArrayBuffer in transferables list', () async {
       final manager = IsolateManager.create(
         processBytes,
         workerName: 'workers/processBytes',
@@ -227,17 +229,66 @@ void main() {
 
       await manager.start();
 
-      final data = Uint8List(2048);
-      for (var i = 0; i < data.length; i++) {
-        data[i] = i % 256;
-      }
+      final backing = Uint8List.fromList(
+        List<int>.generate(256, (i) => i % 256),
+      );
+      final raw = backing.buffer.toJS;
+      final aliased = Uint8List.view(raw.toDart);
 
-      final result = await manager.compute(
-        data,
-        transferables: <Object>[data.buffer.toJS],
+      // Raw JSArrayBuffer and a Dart view over it collapse to one buffer.
+      expect(
+        extractArrayBuffers(<Object>[raw, aliased]).toDart,
+        hasLength(1),
       );
 
-      expect(result.length, data.length);
+      final result = await manager.compute(
+        aliased,
+        transferables: <Object>[raw, aliased],
+      );
+
+      expect(result.length, 256);
+      for (var i = 0; i < result.length; i++) {
+        expect(result[i], (i + 1) % 256);
+      }
+      await manager.stop();
+    });
+
+    test('should transfer Uint8List view with offset', () async {
+      final manager = IsolateManager.create(
+        processBytes,
+        workerName: 'workers/processBytes',
+      );
+
+      await manager.start();
+
+      final backing = Uint8List.fromList(List<int>.generate(64, (i) => i));
+      final view = Uint8List.view(backing.buffer, 8, 16);
+      final expected = <int>[for (final byte in view) (byte + 1) % 256];
+      final originalBackingLength = backing.buffer.lengthInBytes;
+
+      final result = await manager.compute(
+        view,
+        transferables: <Object>[backing.buffer],
+      );
+
+      expect(result.length, 16);
+      expect(result, orderedEquals(expected));
+
+      if (_isWasm) {
+        expect(
+          backing.buffer.lengthInBytes,
+          originalBackingLength,
+          reason:
+              'WASM currently does not detach the source buffer after transfer list send.',
+        );
+      } else {
+        expect(
+          backing.buffer.lengthInBytes,
+          0,
+          reason: 'Source buffer should be detached after zero-copy transfer',
+        );
+      }
+
       await manager.stop();
     });
 

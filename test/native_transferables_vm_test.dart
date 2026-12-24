@@ -1,6 +1,7 @@
 @TestOn('vm')
 library;
 
+import 'dart:async';
 import 'dart:isolate';
 import 'dart:typed_data';
 
@@ -110,7 +111,8 @@ void main() {
       final returned = result['bytes'] as Uint8List?;
       expect(returned, isNotNull);
       expect(returned, orderedEquals(view));
-      expect(returned!.lengthInBytes, 16);
+      expect(returned!.offsetInBytes, 8);
+      expect(returned.lengthInBytes, 16);
 
       await manager.stop();
     });
@@ -279,6 +281,38 @@ void main() {
         await manager.stop();
       },
       timeout: const Timeout(Duration(seconds: 15)),
+    );
+
+    test(
+      'compute forwards transferables to the native codec',
+      () async {
+        final manager = IsolateManager.create(echoMap);
+        await manager.start();
+
+        final bytes = Uint8List.fromList(<int>[1, 2, 3, 4]);
+        final logs = <String>[];
+
+        final result = await runZoned(
+          () => manager.compute(
+            <String, Object?>{'bytes': bytes},
+            transferables: <Object>['not-a-transferable', bytes.buffer],
+          ),
+          zoneSpecification: ZoneSpecification(
+            print: (_, _, _, line) => logs.add(line),
+          ),
+        ).timeout(const Duration(seconds: 15));
+
+        expect(
+          logs,
+          contains(contains('Ignoring unsupported transferable')),
+        );
+        final returned = result['bytes'] as Uint8List?;
+        expect(returned, isNotNull);
+        expect(returned, orderedEquals(<int>[1, 2, 3, 4]));
+
+        await manager.stop();
+      },
+      timeout: const Timeout(Duration(seconds: 20)),
     );
   });
 }
