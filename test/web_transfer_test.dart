@@ -116,6 +116,85 @@ void main() {
       expect(dartBuffers[2].toDart.lengthInBytes, 4);
     });
 
+    test('extractArrayBuffers deduplicates same ByteBuffer passed twice', () {
+      final buffer = Uint8List.fromList(<int>[1, 2, 3, 4]).buffer;
+
+      final buffers = extractArrayBuffers(<Object>[buffer, buffer]).toDart;
+
+      expect(buffers, hasLength(1));
+      expect(buffers.single.toDart.lengthInBytes, 4);
+    });
+
+    test('extractArrayBuffers deduplicates views sharing one buffer', () {
+      final backing = Uint8List.fromList(List<int>.generate(8, (i) => i));
+      final first = Uint8List.view(backing.buffer, 0, 4);
+      final second = Uint8List.view(backing.buffer, 2, 4);
+
+      final buffers =
+          extractArrayBuffers(<Object>[first, second, first.buffer]).toDart;
+
+      expect(buffers, hasLength(1));
+      expect(buffers.single.toDart.lengthInBytes, 8);
+    });
+
+    test('extractArrayBuffers deduplicates Uint8List and its buffer', () {
+      final bytes = Uint8List.fromList(<int>[1, 2, 3, 4]);
+
+      final buffers =
+          extractArrayBuffers(<Object>[
+            bytes,
+            bytes.buffer,
+          ]).toDart;
+
+      expect(buffers, hasLength(1));
+      expect(buffers.single.toDart.lengthInBytes, 4);
+    });
+
+    test(
+      'extractArrayBuffers deduplicates raw JSArrayBuffer and Dart view',
+      () {
+        final raw = Uint8List.fromList(<int>[5, 6, 7, 8]).buffer.toJS;
+        final view = Uint8List.view(raw.toDart);
+
+        final buffers = extractArrayBuffers(<Object>[raw, view]).toDart;
+        expect(buffers, hasLength(1));
+        expect(buffers.single.toDart.lengthInBytes, 4);
+        expect(
+          Uint8List.view(buffers.single.toDart),
+          orderedEquals(<int>[5, 6, 7, 8]),
+        );
+
+        final reversed = extractArrayBuffers(<Object>[view, raw]).toDart;
+        expect(reversed, hasLength(1));
+        expect(reversed.single.toDart.lengthInBytes, 4);
+      },
+    );
+
+    test('extractArrayBuffers keeps distinct buffers in order', () {
+      final short = Uint8List.fromList(<int>[1, 2]);
+      final long = Uint8List.fromList(<int>[3, 4, 5, 6]);
+      final data = ByteData(3);
+
+      final buffers =
+          extractArrayBuffers(<Object>[
+            short,
+            long,
+            data,
+            short.buffer,
+            long,
+          ]).toDart;
+
+      expect(buffers, hasLength(3));
+      expect(buffers[0].toDart.lengthInBytes, 2);
+      expect(buffers[1].toDart.lengthInBytes, 4);
+      expect(buffers[2].toDart.lengthInBytes, 3);
+      expect(Uint8List.view(buffers[0].toDart), orderedEquals(<int>[1, 2]));
+      expect(
+        Uint8List.view(buffers[1].toDart),
+        orderedEquals(<int>[3, 4, 5, 6]),
+      );
+    });
+
     test('should accept JSArrayBuffer in transferables list', () async {
       final manager = IsolateManager.create(
         processBytes,
@@ -135,6 +214,32 @@ void main() {
       );
 
       expect(result.length, data.length);
+      await manager.stop();
+    });
+
+    test('compute deduplicates duplicate transferables', () async {
+      final manager = IsolateManager.create(
+        processBytes,
+        workerName: 'workers/processBytes',
+      );
+
+      await manager.start();
+
+      final data = Uint8List(256);
+      for (var i = 0; i < data.length; i++) {
+        data[i] = i % 256;
+      }
+      final view = Uint8List.view(data.buffer, 0, data.length);
+
+      final result = await manager.compute(
+        data,
+        transferables: <Object>[data, view, data.buffer],
+      );
+
+      expect(result.length, data.length);
+      expect(result[0], 1);
+      expect(result[255], 0);
+
       await manager.stop();
     });
   });
