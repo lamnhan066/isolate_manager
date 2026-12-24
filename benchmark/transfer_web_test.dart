@@ -24,9 +24,12 @@ void main() {
     late IsolateManager<Uint8List, Uint8List> manager;
 
     setUp(() async {
+      // Force transferables on WASM so `transport_with_transferables` actually
+      // sends a transfer list for measurement; production default is false.
       manager = IsolateManager.create(
         identityBytes,
         workerName: '../test/workers/identityBytes',
+        enableWasmTransferables: true,
       );
       await manager.start();
     });
@@ -97,6 +100,13 @@ void main() {
             '    transport_without_transferables: '
             '${formatStats(transportWithoutTransfer)}',
           );
+          if (_isWasm) {
+            print(
+              '    Note: dart2wasm gains no benefit from transferables; '
+              'production default omits them. This benchmark forces '
+              'enableWasmTransferables: true to measure transfer-list cost.',
+            );
+          }
         },
         skip:
             _isWasm && sizeKB >= 10240
@@ -125,7 +135,8 @@ void _expectTransferState({
       data.buffer.lengthInBytes,
       originalLength,
       reason:
-          'WASM currently does not detach the source buffer after transfer list send.',
+          'dart2wasm copies/clones typed data into the JS heap; the source '
+          'buffer is not detached even when a transfer list is sent.',
     );
   }
 }

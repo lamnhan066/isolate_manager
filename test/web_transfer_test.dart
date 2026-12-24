@@ -45,6 +45,7 @@ void main() {
       final manager = IsolateManager.create(
         processBytes,
         workerName: 'workers/processBytes',
+        enableWasmTransferables: true,
       );
 
       await manager.start();
@@ -75,7 +76,8 @@ void main() {
           largeData.buffer.lengthInBytes,
           originalLength,
           reason:
-              'WASM currently does not detach the source buffer after transfer list send.',
+              'dart2wasm copies/clones typed data into the JS heap; the '
+              'source buffer is not detached even when a transfer list is sent.',
         );
       } else {
         expect(
@@ -225,6 +227,7 @@ void main() {
       final manager = IsolateManager.create(
         processBytes,
         workerName: 'workers/processBytes',
+        enableWasmTransferables: true,
       );
 
       await manager.start();
@@ -257,6 +260,7 @@ void main() {
       final manager = IsolateManager.create(
         processBytes,
         workerName: 'workers/processBytes',
+        enableWasmTransferables: true,
       );
 
       await manager.start();
@@ -279,7 +283,8 @@ void main() {
           backing.buffer.lengthInBytes,
           originalBackingLength,
           reason:
-              'WASM currently does not detach the source buffer after transfer list send.',
+              'dart2wasm copies/clones typed data into the JS heap; the '
+              'source buffer is not detached even when a transfer list is sent.',
         );
       } else {
         expect(
@@ -292,10 +297,46 @@ void main() {
       await manager.stop();
     });
 
+    test('WASM defaults to omitting transferables unless enabled', () async {
+      // Default `enableWasmTransferables: false`: on dart2wasm compute omits
+      // transferables before sending; on dart2js the transfer list is still
+      // used. Transfer-list omission cannot be observed directly via buffer
+      // state on dart2wasm (data is copied/cloned to the JS heap regardless), so
+      // this pins the default-off contract: success + bytes.
+      final manager = IsolateManager.create(
+        processBytes,
+        workerName: 'workers/processBytes',
+      );
+      await manager.start();
+
+      final data = Uint8List.fromList(
+        List<int>.generate(128, (i) => i % 256),
+      );
+      final expected = <int>[for (final byte in data) (byte + 1) % 256];
+      final originalLength = data.buffer.lengthInBytes;
+
+      final result = await manager.compute(
+        data,
+        transferables: <Object>[data.buffer],
+      );
+
+      expect(result.length, data.length);
+      expect(result, orderedEquals(expected));
+
+      if (_isWasm) {
+        expect(data.buffer.lengthInBytes, originalLength);
+      } else {
+        expect(data.buffer.lengthInBytes, 0);
+      }
+
+      await manager.stop();
+    });
+
     test('compute deduplicates duplicate transferables', () async {
       final manager = IsolateManager.create(
         processBytes,
         workerName: 'workers/processBytes',
+        enableWasmTransferables: true,
       );
 
       await manager.start();
