@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:typed_data';
 
 import 'package:isolate_manager/src/isolate_manager.dart';
@@ -29,15 +30,18 @@ extension AutoTransferExtension<R, P> on IsolateManagerController<R, P> {
   /// and collects them for zero-copy transfer.
   List<Object> _extractTransferables(dynamic data) {
     final transferables = <Object>[];
+    final visited = HashSet<Object?>.identity();
 
     void extract(dynamic item) {
       if (item is ByteBuffer) {
-        transferables.add(item);
+        if (visited.add(item)) transferables.add(item);
       } else if (item is Uint8List) {
-        transferables.add(item.buffer);
+        if (visited.add(item)) transferables.add(item.buffer);
       } else if (item is Map) {
+        if (!visited.add(item)) return;
         item.values.forEach(extract);
       } else if (item is List) {
+        if (!visited.add(item)) return;
         item.forEach(extract);
       }
       // Ignore other types

@@ -396,6 +396,108 @@ void main() {
       expect(decoded as Uint8List, orderedEquals(<int>[9, 8, 7]));
     });
 
+    test('cyclic list with targeted bytes round-trips', () {
+      final source = Uint8List.fromList(<int>[1, 2, 3]);
+      final cycle = <Object?>[source];
+      cycle.add(cycle);
+
+      final encoded = encodeNativeTransferPayload(
+        cycle,
+        transferables: <Object>[source.buffer],
+      );
+      expect(encoded, isA<NativeTransferEnvelope>());
+
+      final decoded = decodeNativeTransferPayload(encoded) as List<Object?>;
+      expect(decoded[0]! as Uint8List, orderedEquals(<int>[1, 2, 3]));
+      expect(identical(decoded[1], decoded), isTrue);
+    });
+
+    test('cyclic map with targeted bytes round-trips', () {
+      final source = Uint8List.fromList(<int>[4, 5, 6]);
+      final cycle = <String, Object?>{'bytes': source};
+      cycle['self'] = cycle;
+
+      final encoded = encodeNativeTransferPayload(
+        cycle,
+        transferables: <Object>[source.buffer],
+      );
+      expect(encoded, isA<NativeTransferEnvelope>());
+
+      final decoded =
+          decodeNativeTransferPayload(encoded) as Map<String, Object?>;
+      expect(decoded['bytes']! as Uint8List, orderedEquals(<int>[4, 5, 6]));
+      expect(identical(decoded['self'], decoded), isTrue);
+    });
+
+    test('mutually cyclic containers round-trip', () {
+      final source = Uint8List.fromList(<int>[7, 8]);
+      final a = <Object?>[source];
+      final b = <Object?>[a];
+      a.add(b);
+
+      final encoded = encodeNativeTransferPayload(
+        a,
+        transferables: <Object>[source.buffer],
+      );
+      final decoded = decodeNativeTransferPayload(encoded) as List<Object?>;
+
+      expect(decoded[0]! as Uint8List, orderedEquals(<int>[7, 8]));
+      final decodedB = decoded[1]! as List<Object?>;
+      expect(identical(decodedB[0], decoded), isTrue);
+    });
+
+    test('shared container is decoded once', () {
+      final source = Uint8List.fromList(<int>[1, 2]);
+      final shared = <Object?>[source];
+      final payload = <Object?>[shared, shared];
+
+      final encoded = encodeNativeTransferPayload(
+        payload,
+        transferables: <Object>[source.buffer],
+      );
+      final decoded = decodeNativeTransferPayload(encoded) as List<Object?>;
+
+      expect(identical(decoded[0], decoded[1]), isTrue);
+      final decodedShared = decoded[0]! as List<Object?>;
+      expect(decodedShared[0]! as Uint8List, orderedEquals(<int>[1, 2]));
+    });
+
+    test('shared targeted view is decoded once', () {
+      final source = Uint8List.fromList(<int>[5, 6]);
+      final payload = <Object?>[source, source];
+
+      final encoded = encodeNativeTransferPayload(
+        payload,
+        transferables: <Object>[source.buffer],
+      );
+      final decoded = decodeNativeTransferPayload(encoded) as List<Object?>;
+
+      expect(identical(decoded[0], decoded[1]), isTrue);
+      expect(decoded[0]! as Uint8List, orderedEquals(<int>[5, 6]));
+    });
+
+    test('untouched cyclic sibling keeps cycle while bytes decode', () {
+      final source = Uint8List.fromList(<int>[1, 2, 3]);
+      final untouched = <Object?>['plain'];
+      untouched.add(untouched);
+      final payload = <String, Object?>{
+        'bytes': source,
+        'cycle': untouched,
+      };
+
+      final encoded = encodeNativeTransferPayload(
+        payload,
+        transferables: <Object>[source.buffer],
+      );
+      final decoded =
+          decodeNativeTransferPayload(encoded) as Map<String, Object?>;
+
+      expect(decoded['bytes']! as Uint8List, orderedEquals(<int>[1, 2, 3]));
+      final kept = decoded['cycle']! as List<Object?>;
+      expect(kept[0], 'plain');
+      expect(identical(kept[1], kept), isTrue);
+    });
+
     test('decode: ref ending at buffer boundary is valid', () {
       final packet = TransferableTypedData.fromList([Uint8List(4)]);
 

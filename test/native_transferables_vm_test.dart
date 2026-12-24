@@ -169,6 +169,34 @@ void main() {
     );
 
     test(
+      'round-trip cyclic List with transferables',
+      () async {
+        final manager =
+            IsolateManager<Map<String, Object?>, Map<String, Object?>>.create(
+              echoMap,
+            );
+        await manager.start();
+
+        final bytes = Uint8List.fromList(<int>[1, 2, 3]);
+        final cycle = <Object?>[bytes];
+        cycle.add(cycle);
+
+        final result = await manager.compute(
+          <String, Object?>{'list': cycle},
+          transferables: <Object>[bytes.buffer],
+        );
+
+        final returned = result['list'] as List<Object?>?;
+        expect(returned, isNotNull);
+        expect(returned![0]! as Uint8List, orderedEquals(<int>[1, 2, 3]));
+        expect(identical(returned[1], returned), isTrue);
+
+        await manager.stop();
+      },
+      timeout: const Timeout(Duration(seconds: 15)),
+    );
+
+    test(
       'main to worker supports TransferableTypedData in transferables',
       () async {
         final manager = IsolateManager<

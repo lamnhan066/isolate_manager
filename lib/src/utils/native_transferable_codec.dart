@@ -106,6 +106,7 @@ dynamic encodeNativeTransferPayload(
   final transferablePacketIndexes =
       HashMap<TransferableTypedData, int>.identity();
   final packets = <TransferableTypedData>[];
+  final memo = HashMap<Object?, Object?>.identity();
 
   int ensurePacket(ByteBuffer buffer) {
     final existingIndex = packetIndexes[buffer];
@@ -131,26 +132,40 @@ dynamic encodeNativeTransferPayload(
   dynamic encodeValue(dynamic value) {
     if (value is TransferableTypedData) {
       if (!targetTransferables.contains(value)) return value;
-      return NativeTransferRef('ttd', ensureTransferablePacket(value), 0, 0);
+      return memo.putIfAbsent(
+        value,
+        () => NativeTransferRef(
+          'ttd',
+          ensureTransferablePacket(value),
+          0,
+          0,
+        ),
+      );
     }
 
     if (value is Uint8List) {
       if (!targetBuffers.contains(value.buffer)) return value;
-      return NativeTransferRef(
-        'u8',
-        ensurePacket(value.buffer),
-        value.offsetInBytes,
-        value.lengthInBytes,
+      return memo.putIfAbsent(
+        value,
+        () => NativeTransferRef(
+          'u8',
+          ensurePacket(value.buffer),
+          value.offsetInBytes,
+          value.lengthInBytes,
+        ),
       );
     }
 
     if (value is ByteBuffer) {
       if (!targetBuffers.contains(value)) return value;
-      return NativeTransferRef(
-        'bb',
-        ensurePacket(value),
-        0,
-        value.lengthInBytes,
+      return memo.putIfAbsent(
+        value,
+        () => NativeTransferRef(
+          'bb',
+          ensurePacket(value),
+          0,
+          value.lengthInBytes,
+        ),
       );
     }
 
@@ -159,19 +174,32 @@ dynamic encodeNativeTransferPayload(
     if (value is TypedData) return value;
 
     if (value is List) {
-      final items = <Object?>[];
+      final cached = memo[value];
+      if (cached != null) return cached;
+
+      final shell = NativeTransferList(value.sublist(0, 0), <Object?>[]);
+      memo[value] = shell;
+      final items = shell.items;
       var changed = false;
       for (final item in value) {
         final encoded = encodeValue(item);
         items.add(encoded);
         if (!identical(encoded, item)) changed = true;
       }
-      if (!changed) return value;
-      return NativeTransferList(value.sublist(0, 0), items);
+      if (!changed) {
+        memo[value] = value;
+        return value;
+      }
+      return shell;
     }
 
     if (value is Map) {
-      final entries = <Object?>[];
+      final cached = memo[value];
+      if (cached != null) return cached;
+
+      final shell = NativeTransferMap(emptyMapTemplate(value), <Object?>[]);
+      memo[value] = shell;
+      final entries = shell.entries;
       var changed = false;
       value.forEach((key, mapValue) {
         final encodedKey = encodeValue(key);
@@ -183,8 +211,11 @@ dynamic encodeNativeTransferPayload(
           changed = true;
         }
       });
-      if (!changed) return value;
-      return NativeTransferMap(emptyMapTemplate(value), entries);
+      if (!changed) {
+        memo[value] = value;
+        return value;
+      }
+      return shell;
     }
 
     return value;
@@ -202,6 +233,7 @@ dynamic decodeNativeTransferPayload(dynamic payload) {
 
   final packets = payload.packets;
   final buffers = List<ByteBuffer?>.filled(packets.length, null);
+  final memo = HashMap<Object?, Object?>.identity();
 
   ByteBuffer materializeBuffer(int index) {
     final cached = buffers[index];
@@ -245,14 +277,23 @@ dynamic decodeNativeTransferPayload(dynamic payload) {
   }
 
   dynamic decodeValue(dynamic value) {
-    if (value is NativeTransferRef) return decodeRef(value);
+    if (value is NativeTransferRef) {
+      final cached = memo[value];
+      if (cached != null) return cached;
+      final decoded = decodeRef(value);
+      memo[value] = decoded;
+      return decoded;
+    }
 
     if (value is NativeTransferList) {
+      final cached = memo[value];
+      if (cached != null) return cached;
       final template = value.template;
       if (template is! List) {
         throw StateError('Invalid list template: ${template.runtimeType}');
       }
       final out = template.toList();
+      memo[value] = out;
       for (final item in value.items) {
         (out as List<Object?>).add(decodeValue(item));
       }
@@ -260,6 +301,8 @@ dynamic decodeNativeTransferPayload(dynamic payload) {
     }
 
     if (value is NativeTransferMap) {
+      final cached = memo[value];
+      if (cached != null) return cached;
       final template = value.template;
       if (template is! Map) {
         throw StateError('Invalid map template: ${template.runtimeType}');
@@ -270,6 +313,7 @@ dynamic decodeNativeTransferPayload(dynamic payload) {
           'Invalid map entries: expected even length, got ${entries.length}',
         );
       }
+      memo[value] = template;
       for (var index = 0; index < entries.length; index += 2) {
         final key = decodeValue(entries[index]);
         final mapValue = decodeValue(entries[index + 1]);

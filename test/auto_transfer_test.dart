@@ -24,6 +24,25 @@ void testWorkerBufferAndList(dynamic params) {
 }
 
 @pragma('vm:entry-point')
+void testWorkerCyclicResult(dynamic params) {
+  final controller =
+      IsolateManagerController<Map<String, Object?>, Map<String, Object?>>(
+        params,
+      );
+
+  controller.onIsolateMessage.listen((_) {
+    final bytes = Uint8List.fromList(<int>[1, 2, 3]);
+    final result = <String, Object?>{'bytes': bytes};
+    final cycle = <Object?>[result];
+    cycle.add(cycle);
+    result['cycle'] = cycle;
+    controller.sendResultWithAutoTransfer(result);
+  });
+
+  controller.initialized();
+}
+
+@pragma('vm:entry-point')
 void testWorker(dynamic params) {
   final controller =
       IsolateManagerController<Map<String, Object?>, Map<String, Object?>>(
@@ -113,6 +132,28 @@ void main() {
 
         await manager.stop();
       },
+    );
+
+    test(
+      'sendResultWithAutoTransfer completes for cyclic result',
+      () async {
+        final manager = IsolateManager<
+          Map<String, Object?>,
+          Map<String, Object?>
+        >.createCustom(testWorkerCyclicResult);
+        await manager.start();
+
+        final result = await manager.compute({'trigger': true});
+
+        expect(result['bytes'] as Uint8List?, orderedEquals(<int>[1, 2, 3]));
+        final cycle = result['cycle'] as List<Object?>?;
+        expect(cycle, isNotNull);
+        expect(identical(cycle![0], result), isTrue);
+        expect(identical(cycle[1], cycle), isTrue);
+
+        await manager.stop();
+      },
+      timeout: const Timeout(Duration(seconds: 15)),
     );
 
     test('extractTransferables should find nested Uint8Lists', () {
