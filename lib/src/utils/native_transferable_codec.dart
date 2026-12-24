@@ -80,6 +80,24 @@ class NativeTransferMap {
   final List<Object?> entries;
 }
 
+/// Copy-on-write wire node for a changed [Set].
+///
+/// [template] is an empty set that preserves the original reified element
+/// type; [items] holds the encoded elements.
+class NativeTransferSet {
+  /// Creates a set node with an empty typed [template] and encoded [items].
+  const NativeTransferSet(Set<Object?> template, this.items)
+    : _template = template;
+
+  final Object? _template;
+
+  /// Empty set preserving the original reified element type.
+  Object? get template => _template;
+
+  /// Encoded elements.
+  final List<Object?> items;
+}
+
 /// Encodes selected [TypedData] views/[ByteBuffer]/[TransferableTypedData]
 /// values into [TransferableTypedData] references for native isolate
 /// transport.
@@ -238,6 +256,28 @@ dynamic encodeNativeTransferPayload(
       return shell;
     }
 
+    if (value is Set) {
+      final cached = memo[value];
+      if (cached != null) return cached;
+
+      // Taking zero elements preserves the reified element type `E` and
+      // returns a fresh mutable `Set<E>`.
+      final shell = NativeTransferSet(value.take(0).toSet(), <Object?>[]);
+      memo[value] = shell;
+      final items = shell.items;
+      var changed = false;
+      for (final item in value) {
+        final encoded = encodeValue(item);
+        items.add(encoded);
+        if (!identical(encoded, item)) changed = true;
+      }
+      if (!changed) {
+        memo[value] = value;
+        return value;
+      }
+      return shell;
+    }
+
     return value;
   }
 
@@ -357,6 +397,23 @@ dynamic decodeNativeTransferPayload(dynamic payload) {
         (template as Map<Object?, Object?>)[key] = mapValue;
       }
       return template;
+    }
+
+    if (value is NativeTransferSet) {
+      final cached = memo[value];
+      if (cached != null) return cached;
+      final template = value.template;
+      if (template is! Set) {
+        throw StateError('Invalid set template: ${template.runtimeType}');
+      }
+      // `toSet()` on the reified `Set<E>` template returns a fresh mutable
+      // `Set<E>`.
+      final out = template.toSet();
+      memo[value] = out;
+      for (final item in value.items) {
+        (out as Set<Object?>).add(decodeValue(item));
+      }
+      return out;
     }
 
     // TypedData (Uint8List, etc.) implements List<int> — never a container

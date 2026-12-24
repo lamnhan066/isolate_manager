@@ -16,7 +16,8 @@ extension AutoTransferExtension<R, P> on IsolateManagerController<R, P> {
   /// objects and records are not traversed.
   ///
   /// On web: Extracts ArrayBuffers from TypedData/ByteBuffer in [result]
-  /// On native: Adds buffer references for the transfer codec
+  /// On native: Adds buffer references for the transfer codec, which rewrites
+  /// references inside List, Map and Set containers
   ///
   /// Example:
   /// ```dart

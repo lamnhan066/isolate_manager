@@ -34,6 +34,13 @@ class _NonMapTemplateNode extends NativeTransferMap {
   Object? get template => 'not-a-map';
 }
 
+class _NonSetTemplateNode extends NativeTransferSet {
+  _NonSetTemplateNode() : super(<Object?>{}, const <Object?>[]);
+
+  @override
+  Object? get template => 'not-a-set';
+}
+
 NativeTransferEnvelope _refEnvelope(
   NativeTransferRef ref, {
   int packetLength = 4,
@@ -879,6 +886,162 @@ void main() {
       );
 
       expect(() => decodeNativeTransferPayload(malformed), throwsStateError);
+    });
+
+    test('round-trips Set<Uint8List> with targeted buffer', () {
+      final source = Uint8List.fromList(<int>[1, 2, 3]);
+      final untouched = Uint8List.fromList(<int>[4, 5]);
+      final payload = <Uint8List>{source, untouched};
+
+      final encoded =
+          encodeNativeTransferPayload(
+                payload,
+                transferables: <Object>[source.buffer],
+              )
+              as NativeTransferEnvelope;
+
+      expect(encoded.packets.length, 1);
+      final decoded = decodeNativeTransferPayload(encoded);
+      expect(decoded, isA<Set<Uint8List>>());
+      final decodedSet = decoded as Set<Uint8List>;
+      expect(decodedSet, hasLength(2));
+      final values = decodedSet.toList();
+      expect(values[0], orderedEquals(<int>[1, 2, 3]));
+      expect(identical(values[1], untouched), isTrue);
+    });
+
+    test('round-trips Set<Object?> with Uint8List and ByteBuffer', () {
+      final bytes = Uint8List.fromList(<int>[6, 7]);
+      final bufferBacking = Uint8List.fromList(<int>[8, 9]);
+      final payload = <Object?>{bytes, bufferBacking.buffer, 'text'};
+
+      final encoded =
+          encodeNativeTransferPayload(
+                payload,
+                transferables: <Object>[
+                  bytes.buffer,
+                  bufferBacking.buffer,
+                ],
+              )
+              as NativeTransferEnvelope;
+
+      expect(encoded.packets.length, 2);
+      final decoded = decodeNativeTransferPayload(encoded);
+      expect(decoded, isA<Set<Object?>>());
+      final decodedSet = decoded as Set<Object?>;
+      expect(decodedSet, hasLength(3));
+      expect(
+        decodedSet.whereType<Uint8List>().single,
+        orderedEquals(<int>[6, 7]),
+      );
+      expect(
+        Uint8List.view(decodedSet.whereType<ByteBuffer>().single),
+        orderedEquals(<int>[8, 9]),
+      );
+      expect(decodedSet.contains('text'), isTrue);
+    });
+
+    test(
+      'keeps untouched Set<int> and Set<String> inside changed parent',
+      () {
+        final source = Uint8List.fromList(<int>[1, 2]);
+        final ints = <int>{1, 2, 3};
+        final strings = <String>{'a', 'b'};
+        final payload = <String, Object?>{
+          'bytes': source,
+          'ints': ints,
+          'strings': strings,
+        };
+
+        final encoded = encodeNativeTransferPayload(
+          payload,
+          transferables: <Object>[source.buffer],
+        );
+        final decoded =
+            decodeNativeTransferPayload(encoded) as Map<String, Object?>;
+
+        expect(identical(decoded['ints'], ints), isTrue);
+        expect(decoded['ints'], isA<Set<int>>());
+        expect(decoded['ints'], equals(<int>{1, 2, 3}));
+        expect(identical(decoded['strings'], strings), isTrue);
+        expect(decoded['strings'], isA<Set<String>>());
+        expect(decoded['strings'], equals(<String>{'a', 'b'}));
+      },
+    );
+
+    test('shared Set is decoded once', () {
+      final source = Uint8List.fromList(<int>[1, 2]);
+      final shared = <Uint8List>{source};
+      final payload = <Object?>[shared, shared];
+
+      final encoded = encodeNativeTransferPayload(
+        payload,
+        transferables: <Object>[source.buffer],
+      );
+      final decoded = decodeNativeTransferPayload(encoded) as List<Object?>;
+
+      expect(identical(decoded[0], decoded[1]), isTrue);
+      expect(decoded[0], isA<Set<Uint8List>>());
+      final decodedSet = decoded[0]! as Set<Uint8List>;
+      expect(decodedSet.single, orderedEquals(<int>[1, 2]));
+    });
+
+    test('cyclic Set with targeted bytes round-trips', () {
+      final source = Uint8List.fromList(<int>[7, 8, 9]);
+      final cycle = <Object?>{source};
+      cycle.add(cycle);
+
+      final encoded =
+          encodeNativeTransferPayload(
+                cycle,
+                transferables: <Object>[source.buffer],
+              )
+              as NativeTransferEnvelope;
+
+      expect(encoded.packets.length, 1);
+      final decoded = decodeNativeTransferPayload(encoded) as Set<Object?>;
+      expect(decoded, hasLength(2));
+      expect(
+        decoded.whereType<Uint8List>().single,
+        orderedEquals(<int>[7, 8, 9]),
+      );
+      expect(decoded.any((element) => identical(element, decoded)), isTrue);
+    });
+
+    test('aliases views sharing one buffer inside a Set', () {
+      final source = Uint8List.fromList(<int>[10, 20, 30, 40]);
+      final first = Uint8List.view(source.buffer, 0, 3);
+      final second = Uint8List.view(source.buffer, 1, 3);
+      final payload = <Uint8List>{first, second};
+
+      final encoded =
+          encodeNativeTransferPayload(
+                payload,
+                transferables: <Object>[source.buffer],
+              )
+              as NativeTransferEnvelope;
+
+      expect(encoded.packets.length, 1);
+      final decoded = decodeNativeTransferPayload(encoded) as Set<Uint8List>;
+      expect(decoded, hasLength(2));
+      final views = decoded.toList();
+      expect(views[0], orderedEquals(<int>[10, 20, 30]));
+      expect(views[1], orderedEquals(<int>[20, 30, 40]));
+      expect(views[0].offsetInBytes, 0);
+      expect(views[1].offsetInBytes, 1);
+      expect(views[0].buffer, views[1].buffer);
+      views[0][1] = 99;
+      expect(views[1][0], 99);
+    });
+
+    test('decode: set node with non-Set template throws StateError', () {
+      final envelope = NativeTransferEnvelope(
+        _NonSetTemplateNode(),
+        <TransferableTypedData>[
+          TransferableTypedData.fromList(<TypedData>[Uint8List(1)]),
+        ],
+      );
+      expect(() => decodeNativeTransferPayload(envelope), throwsStateError);
     });
 
     test('decode: ttd ref ignores offset/length and does not materialize', () {

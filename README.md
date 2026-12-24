@@ -502,7 +502,7 @@ On web, transfer lists require a Worker via `workerName`. Without `workerName` (
 
 #### Auto-extraction with `sendResultWithAutoTransfer`
 
-Inside a custom isolate, the `AutoTransferExtension` recursively finds every `TypedData` / `ByteBuffer` in the result — including inside `Map` keys and values, `List`s, `Set`s and other `Iterable`s — and adds their buffers to the `transferables` list. Fields of custom objects and records are not traversed. Note: the native codec currently rewrites transfer references only inside `List` and `Map` containers, so buffers found only inside a `Set` or other `Iterable` are copied normally. No manual bookkeeping needed:
+Inside a custom isolate, the `AutoTransferExtension` recursively finds every `TypedData` / `ByteBuffer` in the result — including inside `Map` keys and values, `List`s, `Set`s and other `Iterable`s — and adds their buffers to the `transferables` list. Fields of custom objects and records are not traversed. Note: the native codec rewrites transfer references inside `List`, `Map` and `Set` containers; buffers found only inside other `Iterable`s (such as lazy iterables) are copied normally on native. No manual bookkeeping needed:
 
 ```dart
 import 'package:isolate_manager/isolate_manager.dart';

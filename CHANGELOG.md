@@ -2,7 +2,8 @@
 
 * BREAKING CHANGE: Abstract interfaces `IsolateContactor.sendMessage`, `IsolateContactorController.sendIsolate`, and `IsolateContactorController.sendResult` gained an optional named `transferables` parameter (PR #57). External implementers must update their overrides; callers are unaffected.
 * Native transfer codec:
-  * Preserve typed collection runtime types (`List<E>`, `Map<K, V>`) through encode/decode.
+  * Preserve typed collection runtime types (`List<E>`, `Map<K, V>`, `Set<E>`) through encode/decode.
+  * Rewrite transfer references inside `Set` containers (cycles and shared `Set` references preserved).
   * Support cyclic graphs and preserve shared container and leaf references.
   * Support all `TypedData` views and buffers used as map keys; ignore unsupported transferables with a debug warning.
   * Validate malformed transfer envelopes and ranges with `StateError`.
