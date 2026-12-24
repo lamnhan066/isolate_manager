@@ -47,9 +47,11 @@ abstract class IsolateContactorController<R, P> {
 
   /// Send `message` to the isolate for computation
   ///
-  /// [transferables] - Optional list of transferable objects (e.g., ByteBuffer)
-  /// that will be transferred instead of copied. Only works on web platform.
-  /// On native platforms, listed buffers are encoded as TransferableTypedData.
+  /// [transferables] - Optional list of transferable objects (e.g., ByteBuffer,
+  /// TypedData) sent instead of copied. On native platforms they are encoded as
+  /// `TransferableTypedData`. On web they require a Worker (`workerName`);
+  /// Future mode rejects them with `UnsupportedError`. On WASM they are omitted
+  /// by default unless `enableWasmTransferables` is `true`.
   void sendIsolate(P message, {List<Object>? transferables});
 
   /// Send an `IsolateState` message to the isolate
@@ -57,9 +59,11 @@ abstract class IsolateContactorController<R, P> {
 
   /// Send the `result` of computation to `onIsolateMessage` stream
   ///
-  /// [transferables] - Optional list of transferable objects (e.g., ByteBuffer)
-  /// that will be transferred instead of copied. Only works on web platform.
-  /// On native platforms, listed buffers are encoded as TransferableTypedData.
+  /// [transferables] - Optional list of transferable objects (e.g., ByteBuffer,
+  /// TypedData) sent instead of copied. On native platforms they are encoded as
+  /// `TransferableTypedData`. On web they require a Worker (`workerName`);
+  /// Future mode rejects them with `UnsupportedError`. On WASM they are omitted
+  /// by default unless `enableWasmTransferables` is `true`.
   void sendResult(R result, {List<Object>? transferables});
 
   /// Send the `Exception` to the main app

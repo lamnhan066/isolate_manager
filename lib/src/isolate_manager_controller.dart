@@ -6,11 +6,18 @@ class IsolateManagerController<R, P> {
   ///
   /// The [params] is a default parameter of a custom isolate function.
   /// `onDispose` will be called when the controller is disposed.
-  IsolateManagerController(dynamic params, {void Function()? onDispose})
-    : _delegate = IsolateManagerControllerImpl<R, P>(
-        params,
-        onDispose: onDispose,
-      );
+  ///
+  /// [enableWasmTransferables] enables transferables for isolate-to-main
+  /// messages on WASM. Defaults to `false`, matching [IsolateManager].
+  IsolateManagerController(
+    dynamic params, {
+    void Function()? onDispose,
+    bool enableWasmTransferables = false,
+  }) : _delegate = IsolateManagerControllerImpl<R, P>(
+         params,
+         onDispose: onDispose,
+         enableWasmTransferables: enableWasmTransferables,
+       );
   final IsolateManagerControllerImpl<R, P> _delegate;
 
   /// Mark the isolate as initialized.
@@ -30,9 +37,11 @@ class IsolateManagerController<R, P> {
 
   /// Send values from Isolate to the main application (to `onMessage`).
   ///
-  /// [transferables] - Optional list of transferable objects (e.g., ByteBuffer, Uint8List)
-  /// that will be transferred instead of copied. Only works on web platform.
-  /// On native platforms, listed buffers are encoded as TransferableTypedData.
+  /// [transferables] - Optional list of transferable objects (e.g., ByteBuffer,
+  /// TypedData) sent instead of copied. On native platforms they are encoded as
+  /// `TransferableTypedData`. On web they require a Worker (`workerName`);
+  /// Future mode rejects them with `UnsupportedError`. On WASM they are omitted
+  /// by default unless `enableWasmTransferables` is `true`.
   void sendResult(R result, {List<Object>? transferables}) =>
       _delegate.sendResult(result, transferables: transferables);
 

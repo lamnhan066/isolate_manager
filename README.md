@@ -114,7 +114,7 @@ To use isolates on the web, your Dart functions need to be compiled into JavaScr
 #### WebAssembly (WASM) Notes
 
 * **Type Handling:** When using WASM, all `int` types (including those in collections) are treated as `double`. Isolate Manager provides a built-in converter to handle this automatically; you can disable it by setting `enableWasmConverter: false` if needed.
-* **Transferables:** On WASM, transferables (zero-copy data transfer) add unnecessary overhead and provide no performance benefit. By default, transferables are omitted when targeting WASM. You can re-enable them by setting `enableWasmTransferables: true` if needed.
+* **Transferables:** On WASM, transferables (zero-copy data transfer) add unnecessary overhead and provide no performance benefit. By default, transferables are omitted for both main → isolate and isolate → main transfers when targeting WASM. You can re-enable them by setting `enableWasmTransferables: true` on the main `IsolateManager` and on the isolate-side `IsolateManagerController` (or via `IsolateManagerFunction.customFunction` / `IsolateManagerFunction.workerFunction`).
 * **Development Server Headers:** If your app hangs when running with `flutter run -d chrome --wasm`, you might need to set specific headers. Try:
 
   ```shell
@@ -549,7 +549,7 @@ void processingWorker(dynamic params) {
 
 * ⚠️ WASM uses linear memory that is opaque to the JS engine. Every transfer still requires a copy from the WASM heap to a JS `ArrayBuffer`, so using `transferables` adds codec overhead with no speed benefit.
 * Prefer omitting `transferables` when targeting WASM.
-* ⚠️ Note: Transferables are omitted by default when targeting WASM to avoid codec overhead. To enable transferables on WASM, set `enableWasmTransferables: true` in the `IsolateManager` constructor.
+* ⚠️ Note: On WASM, transferables are omitted by default for both main → isolate (`compute`) and isolate → main (`sendResult` / `sendResultWithAutoTransfer`) to avoid codec overhead. To enable them for `compute`, set `enableWasmTransferables: true` on the main `IsolateManager`; to enable isolate → main transfers, also set it on the isolate-side `IsolateManagerController` or pass it to `IsolateManagerFunction.customFunction` / `IsolateManagerFunction.workerFunction`.
 
 ### Handling Exceptions (Web)
 

@@ -21,6 +21,7 @@ void transferResultWorker(dynamic params) {
   final controller =
       IsolateManagerController<Map<String, Object?>, Map<String, Object?>>(
         params,
+        enableWasmTransferables: true,
       );
 
   controller.onIsolateMessage.listen((message) {

@@ -5,6 +5,7 @@ import 'package:isolate_manager/isolate_manager.dart';
 import 'package:isolate_manager/src/base/isolate_contactor.dart';
 import 'package:isolate_manager/src/models/initial_params_mixin.dart';
 import 'package:isolate_manager/src/utils/check_subtype.dart';
+import 'package:isolate_manager/src/utils/converter.dart';
 import 'package:isolate_manager/src/utils/extract_array_buffers.dart';
 import 'package:web/web.dart';
 
@@ -16,14 +17,20 @@ class IsolateManagerControllerImpl<R, P>
   ///
   /// The [params] is a default parameter of a custom isolate function.
   /// `onDispose` will be called when the controller is disposed.
-  IsolateManagerControllerImpl(dynamic params, {void Function()? onDispose})
-    : _delegate =
-          params.runtimeType == DedicatedWorkerGlobalScope
-              ? _IsolateManagerWorkerController<R, P>(
-                params as DedicatedWorkerGlobalScope,
-                onDispose: onDispose,
-              )
-              : IsolateContactorController<R, P>(params, onDispose: onDispose);
+  ///
+  /// [enableWasmTransferables] enables isolate-to-main transferables on WASM.
+  IsolateManagerControllerImpl(
+    dynamic params, {
+    void Function()? onDispose,
+    bool enableWasmTransferables = false,
+  }) : _delegate =
+           params.runtimeType == DedicatedWorkerGlobalScope
+               ? _IsolateManagerWorkerController<R, P>(
+                 params as DedicatedWorkerGlobalScope,
+                 onDispose: onDispose,
+                 enableWasmTransferables: enableWasmTransferables,
+               )
+               : IsolateContactorController<R, P>(params, onDispose: onDispose);
 
   /// Delegation of IsolateContactor.
   final IsolateContactorController<R, P> _delegate;
@@ -62,7 +69,11 @@ class IsolateManagerControllerImpl<R, P>
 // coverage:ignore-start
 class _IsolateManagerWorkerController<R, P>
     implements IsolateContactorController<R, P> {
-  _IsolateManagerWorkerController(this.self, {this.onDispose}) {
+  _IsolateManagerWorkerController(
+    this.self, {
+    this.onDispose,
+    this.enableWasmTransferables = false,
+  }) {
     self.onmessage =
         (MessageEvent event) {
           dynamic result = event.data.dartify();
@@ -74,6 +85,7 @@ class _IsolateManagerWorkerController<R, P>
   }
   final DedicatedWorkerGlobalScope self;
   final void Function()? onDispose;
+  final bool enableWasmTransferables;
   final _streamController = StreamController<P>.broadcast();
 
   @override
@@ -88,9 +100,12 @@ class _IsolateManagerWorkerController<R, P>
     final value = m is ImType ? m.unwrap : m;
     final payload = <String, Object?>{'type': 'data', 'value': value}.jsify();
 
-    if (transferables != null && transferables.isNotEmpty) {
+    // Match `IsolateManager.compute`: omit transferables on WASM by default.
+    final effectiveTransferables =
+        (!enableWasmTransferables && kIsWasm) ? null : transferables;
+    if (effectiveTransferables != null && effectiveTransferables.isNotEmpty) {
       // Extract ArrayBuffers from transferables for zero-copy transfer
-      final jsTransferables = extractArrayBuffers(transferables);
+      final jsTransferables = extractArrayBuffers(effectiveTransferables);
       self.postMessage(payload, jsTransferables);
     } else {
       self.postMessage(payload);
