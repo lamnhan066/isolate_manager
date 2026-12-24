@@ -41,6 +41,39 @@ void transferResultWorker(dynamic params) {
 }
 
 @pragma('vm:entry-point')
+void duplicatePacketWorker(dynamic params) {
+  final controller =
+      IsolateManagerController<Map<String, Object?>, Map<String, Object?>>(
+        params,
+      );
+
+  controller.onIsolateMessage.listen((message) {
+    final first = message['p1'] as TransferableTypedData?;
+    final second = message['p2'] as TransferableTypedData?;
+
+    var sum = 0;
+    var secondThrewArgumentError = false;
+    if (first != null) {
+      final bytes = Uint8List.view(first.materialize());
+      sum = bytes.reduce((a, b) => a + b);
+      try {
+        second?.materialize();
+      } on Object catch (error) {
+        secondThrewArgumentError = error is ArgumentError;
+      }
+    }
+
+    controller.sendResult(<String, Object?>{
+      'identical': identical(first, second),
+      'sum': sum,
+      'secondThrewArgumentError': secondThrewArgumentError,
+    });
+  });
+
+  controller.initialized();
+}
+
+@pragma('vm:entry-point')
 void transferablePacketWorker(dynamic params) {
   final controller =
       IsolateManagerController<Map<String, Object?>, Map<String, Object?>>(
@@ -218,6 +251,33 @@ void main() {
 
         await manager.stop();
       },
+    );
+
+    test(
+      'duplicate TransferableTypedData refs share one instance in worker',
+      () async {
+        final manager = IsolateManager<
+          Map<String, Object?>,
+          Map<String, Object?>
+        >.createCustom(duplicatePacketWorker);
+        await manager.start();
+
+        final packet = TransferableTypedData.fromList([
+          Uint8List.fromList(<int>[1, 2, 3, 4]),
+        ]);
+
+        final result = await manager.compute(
+          <String, Object?>{'p1': packet, 'p2': packet},
+          transferables: <Object>[packet],
+        );
+
+        expect(result['identical'], isTrue);
+        expect(result['sum'], 10);
+        expect(result['secondThrewArgumentError'], isTrue);
+
+        await manager.stop();
+      },
+      timeout: const Timeout(Duration(seconds: 15)),
     );
   });
 }

@@ -86,6 +86,11 @@ class NativeTransferMap {
 ///
 /// Containers are copied only when a descendant changes, so untouched
 /// subtrees keep their identity and runtime type.
+///
+/// Each targeted [TransferableTypedData] is referenced once, so duplicate
+/// occurrences decode to the same instance. Materializing a
+/// [TransferableTypedData] is one-shot: the first `materialize()` succeeds
+/// and later calls throw [ArgumentError].
 dynamic encodeNativeTransferPayload(
   dynamic payload, {
   List<Object>? transferables,
@@ -243,6 +248,10 @@ dynamic encodeNativeTransferPayload(
 }
 
 /// Decodes payload encoded by [encodeNativeTransferPayload].
+///
+/// Repeated references to a packet decode to the same instance, matching
+/// `SendPort` sharing semantics. `TransferableTypedData` values are returned
+/// without materializing them.
 dynamic decodeNativeTransferPayload(dynamic payload) {
   if (payload is! NativeTransferEnvelope) return payload;
 

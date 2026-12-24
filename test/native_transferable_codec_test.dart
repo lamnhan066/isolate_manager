@@ -20,6 +20,30 @@ import 'package:test/test.dart';
   return (result: result, logs: logs);
 }
 
+class _NonListTemplateNode extends NativeTransferList {
+  _NonListTemplateNode() : super(const <Object?>[], const <Object?>[]);
+
+  @override
+  Object? get template => 'not-a-list';
+}
+
+class _NonMapTemplateNode extends NativeTransferMap {
+  _NonMapTemplateNode() : super(const <Object?, Object?>{}, const <Object?>[]);
+
+  @override
+  Object? get template => 'not-a-map';
+}
+
+NativeTransferEnvelope _refEnvelope(
+  NativeTransferRef ref, {
+  int packetLength = 4,
+}) => NativeTransferEnvelope(
+  ref,
+  <TransferableTypedData>[
+    TransferableTypedData.fromList(<TypedData>[Uint8List(packetLength)]),
+  ],
+);
+
 void main() {
   group('native transferable codec', () {
     test('encode/decode round-trip for targeted Uint8List view', () {
@@ -195,6 +219,36 @@ void main() {
       expect(encoded.packets.length, 1);
     });
 
+    test(
+      'decode: duplicate TransferableTypedData refs decode to same instance',
+      () {
+        final packet = TransferableTypedData.fromList([
+          Uint8List.fromList(<int>[7, 8, 9]),
+        ]);
+        final payload = <String, Object?>{'p1': packet, 'p2': packet};
+
+        final encoded =
+            encodeNativeTransferPayload(
+                  payload,
+                  transferables: <Object>[packet],
+                )
+                as NativeTransferEnvelope;
+        expect(encoded.packets.length, 1);
+
+        final decoded =
+            decodeNativeTransferPayload(encoded) as Map<String, Object?>;
+        final first = decoded['p1']! as TransferableTypedData;
+        final second = decoded['p2']! as TransferableTypedData;
+
+        expect(identical(first, second), isTrue);
+        expect(
+          Uint8List.view(first.materialize()),
+          orderedEquals(<int>[7, 8, 9]),
+        );
+        expect(first.materialize, throwsArgumentError);
+      },
+    );
+
     test('skips TransferableTypedData not in targetTransferables', () {
       final packet = TransferableTypedData.fromList([
         Uint8List.fromList(<int>[1, 2]),
@@ -274,14 +328,63 @@ void main() {
     });
 
     test('user map containing marker keys is returned unchanged', () {
-      final payload = <String, Object?>{
+      final envelopeShaped = <String, Object?>{
         '__im_native_transfer_envelope__': true,
         'payload': 'raw',
         'packets': 'not-a-list',
       };
-      final result = decodeNativeTransferPayload(payload);
-      expect(identical(result, payload), isTrue);
+      final refShaped = <String, Object?>{
+        '__im_native_transfer_ref__': true,
+        't': 'u8',
+        'i': 0,
+        'o': 0,
+        'l': 1,
+      };
+
+      expect(
+        identical(decodeNativeTransferPayload(envelopeShaped), envelopeShaped),
+        isTrue,
+      );
+      expect(
+        identical(decodeNativeTransferPayload(refShaped), refShaped),
+        isTrue,
+      );
     });
+
+    test(
+      'marker-shaped user maps inside a transferred payload stay unchanged',
+      () {
+        final source = Uint8List.fromList(<int>[1, 2, 3]);
+        final envelopeShaped = <String, Object?>{
+          '__im_native_transfer_envelope__': true,
+          'payload': 'raw',
+          'packets': 'not-a-list',
+        };
+        final refShaped = <String, Object?>{
+          '__im_native_transfer_ref__': true,
+          't': 'u8',
+          'i': 0,
+          'o': 0,
+          'l': 1,
+        };
+        final payload = <String, Object?>{
+          'bytes': source,
+          'envelope': envelopeShaped,
+          'ref': refShaped,
+        };
+
+        final encoded = encodeNativeTransferPayload(
+          payload,
+          transferables: <Object>[source.buffer],
+        );
+        final decoded =
+            decodeNativeTransferPayload(encoded) as Map<String, Object?>;
+
+        expect(decoded['bytes']! as Uint8List, orderedEquals(<int>[1, 2, 3]));
+        expect(decoded['envelope'], same(envelopeShaped));
+        expect(decoded['ref'], same(refShaped));
+      },
+    );
 
     test('decode: nested List in payload is traversed', () {
       final source = Uint8List.fromList(<int>[9, 8, 7]);
@@ -778,38 +881,102 @@ void main() {
       expect(() => decodeNativeTransferPayload(malformed), throwsStateError);
     });
 
-    test('decode: invalid refs throw StateError', () {
-      NativeTransferEnvelope envelope(NativeTransferRef ref) {
-        final packet = TransferableTypedData.fromList([
-          Uint8List.fromList(<int>[1, 2, 3, 4]),
-        ]);
-        return NativeTransferEnvelope(ref, <TransferableTypedData>[packet]);
-      }
+    test('decode: ttd ref ignores offset/length and does not materialize', () {
+      final packet = TransferableTypedData.fromList([
+        Uint8List.fromList(<int>[1, 2]),
+      ]);
+      final encoded = NativeTransferEnvelope(
+        const NativeTransferRef('ttd', 0, -5, -5),
+        <TransferableTypedData>[packet],
+      );
 
+      final decoded = decodeNativeTransferPayload(encoded);
+      expect(identical(decoded, packet), isTrue);
+      // Decoding did not materialize the one-shot packet, so this succeeds.
+      expect(
+        Uint8List.view((decoded as TransferableTypedData).materialize()),
+        orderedEquals(<int>[1, 2]),
+      );
+    });
+
+    test('decode: unknown ref kind throws StateError', () {
       expect(
         () => decodeNativeTransferPayload(
-          envelope(const NativeTransferRef('u8', 0, 2, 3)),
+          _refEnvelope(const NativeTransferRef('zz', 0, 0, 1)),
+        ),
+        throwsStateError,
+      );
+    });
+
+    test('decode: negative offset or length throws StateError', () {
+      expect(
+        () => decodeNativeTransferPayload(
+          _refEnvelope(const NativeTransferRef('u8', 0, -1, 1)),
         ),
         throwsStateError,
       );
       expect(
         () => decodeNativeTransferPayload(
-          envelope(const NativeTransferRef('u8', 1, 0, 1)),
+          _refEnvelope(const NativeTransferRef('u8', 0, 0, -1)),
+        ),
+        throwsStateError,
+      );
+    });
+
+    test('decode: out-of-range packet index throws StateError', () {
+      expect(
+        () => decodeNativeTransferPayload(
+          _refEnvelope(const NativeTransferRef('u8', 1, 0, 1)),
         ),
         throwsStateError,
       );
       expect(
         () => decodeNativeTransferPayload(
-          envelope(const NativeTransferRef('u8', 0, -1, 1)),
+          _refEnvelope(const NativeTransferRef('ttd', 1, 0, 0)),
         ),
         throwsStateError,
       );
       expect(
         () => decodeNativeTransferPayload(
-          envelope(const NativeTransferRef('bad', 0, 0, 1)),
+          _refEnvelope(const NativeTransferRef('ttd', -1, 0, 0)),
         ),
         throwsStateError,
       );
+    });
+
+    test('decode: offset+length beyond buffer throws StateError', () {
+      expect(
+        () => decodeNativeTransferPayload(
+          _refEnvelope(const NativeTransferRef('u8', 0, 2, 4)),
+        ),
+        throwsStateError,
+      );
+      expect(
+        () => decodeNativeTransferPayload(
+          _refEnvelope(const NativeTransferRef('u8', 0, 5, 0)),
+        ),
+        throwsStateError,
+      );
+    });
+
+    test('decode: list node with non-List template throws StateError', () {
+      final envelope = NativeTransferEnvelope(
+        _NonListTemplateNode(),
+        <TransferableTypedData>[
+          TransferableTypedData.fromList(<TypedData>[Uint8List(1)]),
+        ],
+      );
+      expect(() => decodeNativeTransferPayload(envelope), throwsStateError);
+    });
+
+    test('decode: map node with non-Map template throws StateError', () {
+      final envelope = NativeTransferEnvelope(
+        _NonMapTemplateNode(),
+        <TransferableTypedData>[
+          TransferableTypedData.fromList(<TypedData>[Uint8List(1)]),
+        ],
+      );
+      expect(() => decodeNativeTransferPayload(envelope), throwsStateError);
     });
   });
 }
