@@ -2,17 +2,86 @@ import 'dart:collection';
 import 'dart:isolate';
 import 'dart:typed_data';
 
-const _envelopeMarkerKey = '__im_native_transfer_envelope__';
-const _payloadKey = 'payload';
-const _packetsKey = 'packets';
-const _refMarkerKey = '__im_native_transfer_ref__';
-const _typeKey = 't';
-const _indexKey = 'i';
-const _offsetKey = 'o';
-const _lengthKey = 'l';
+/// Wire envelope returned by [encodeNativeTransferPayload] when the payload
+/// references at least one transfer packet.
+class NativeTransferEnvelope {
+  /// Creates an envelope around [payload] and the transferred [packets].
+  const NativeTransferEnvelope(this.payload, this.packets);
 
-/// Encodes selected [Uint8List]/[ByteBuffer] values into [TransferableTypedData]
-/// references for native isolate transport.
+  /// Encoded payload tree.
+  final Object? payload;
+
+  /// Packets referenced by nodes inside [payload].
+  final List<TransferableTypedData> packets;
+}
+
+/// Reference to a transferable value stored in a packet.
+///
+/// [kind] is one of `'ttd'` (materialized [TransferableTypedData] itself),
+/// `'bb'` ([ByteBuffer]) or `'u8'` ([Uint8List] view).
+class NativeTransferRef {
+  /// Creates a reference to a transferable value inside a packet.
+  const NativeTransferRef(
+    this.kind,
+    this.packetIndex,
+    this.offsetInBytes,
+    this.lengthInBytes,
+  );
+
+  /// One of `'ttd'`, `'bb'` or `'u8'`.
+  final String kind;
+
+  /// Index into [NativeTransferEnvelope.packets].
+  final int packetIndex;
+
+  /// Start of the view in the packet buffer, in bytes.
+  final int offsetInBytes;
+
+  /// Length of the view in bytes.
+  final int lengthInBytes;
+}
+
+/// Copy-on-write wire node for a changed [List].
+///
+/// [template] is an empty list that preserves the original reified element
+/// type; [items] holds the encoded elements.
+class NativeTransferList {
+  /// Creates a list node with an empty typed [template] and encoded [items].
+  const NativeTransferList(List<Object?> template, this.items)
+    : _template = template;
+
+  final Object? _template;
+
+  /// Empty list preserving the original reified element type.
+  Object? get template => _template;
+
+  /// Encoded elements.
+  final List<Object?> items;
+}
+
+/// Copy-on-write wire node for a changed [Map].
+///
+/// [template] is an empty map that preserves the original reified key/value
+/// types; [entries] is flat `[k0, v0, k1, v1, ...]`.
+class NativeTransferMap {
+  /// Creates a map node with an empty typed [template] and flat [entries].
+  const NativeTransferMap(Map<Object?, Object?> template, this.entries)
+    : _template = template;
+
+  final Object? _template;
+
+  /// Empty map preserving the original reified key/value types.
+  Object? get template => _template;
+
+  /// Flat encoded entries: `[k0, v0, k1, v1, ...]`.
+  final List<Object?> entries;
+}
+
+/// Encodes selected [Uint8List]/[ByteBuffer]/[TransferableTypedData] values
+/// into [TransferableTypedData] references for native isolate transport.
+///
+/// Containers are copied only when a descendant changes, so untouched
+/// subtrees keep their identity and runtime type.
 dynamic encodeNativeTransferPayload(
   dynamic payload, {
   List<Object>? transferables,
@@ -62,53 +131,60 @@ dynamic encodeNativeTransferPayload(
   dynamic encodeValue(dynamic value) {
     if (value is TransferableTypedData) {
       if (!targetTransferables.contains(value)) return value;
-      return <String, Object>{
-        _refMarkerKey: true,
-        _typeKey: 'ttd',
-        _indexKey: ensureTransferablePacket(value),
-      };
+      return NativeTransferRef('ttd', ensureTransferablePacket(value), 0, 0);
     }
 
     if (value is Uint8List) {
       if (!targetBuffers.contains(value.buffer)) return value;
-      return <String, Object>{
-        _refMarkerKey: true,
-        _typeKey: 'u8',
-        _indexKey: ensurePacket(value.buffer),
-        _offsetKey: value.offsetInBytes,
-        _lengthKey: value.lengthInBytes,
-      };
+      return NativeTransferRef(
+        'u8',
+        ensurePacket(value.buffer),
+        value.offsetInBytes,
+        value.lengthInBytes,
+      );
     }
 
     if (value is ByteBuffer) {
       if (!targetBuffers.contains(value)) return value;
-      return <String, Object>{
-        _refMarkerKey: true,
-        _typeKey: 'bb',
-        _indexKey: ensurePacket(value),
-        _offsetKey: 0,
-        _lengthKey: value.lengthInBytes,
-      };
+      return NativeTransferRef(
+        'bb',
+        ensurePacket(value),
+        0,
+        value.lengthInBytes,
+      );
     }
 
+    // TypedData (Uint8List, Int32List, etc.) implements List<int> — must be
+    // checked before List so untouched views are returned as-is.
+    if (value is TypedData) return value;
+
     if (value is List) {
-      return value.map<Object?>(encodeValue).toList();
+      final items = <Object?>[];
+      var changed = false;
+      for (final item in value) {
+        final encoded = encodeValue(item);
+        items.add(encoded);
+        if (!identical(encoded, item)) changed = true;
+      }
+      if (!changed) return value;
+      return NativeTransferList(value.sublist(0, 0), items);
     }
 
     if (value is Map) {
-      if (value.keys.every((key) => key is String)) {
-        final mapped = <String, Object?>{};
-        value.forEach((key, mapValue) {
-          mapped[key as String] = encodeValue(mapValue);
-        });
-        return mapped;
-      }
-
-      final mapped = <Object?, Object?>{};
+      final entries = <Object?>[];
+      var changed = false;
       value.forEach((key, mapValue) {
-        mapped[key] = encodeValue(mapValue);
+        final encodedKey = encodeValue(key);
+        final encodedValue = encodeValue(mapValue);
+        entries
+          ..add(encodedKey)
+          ..add(encodedValue);
+        if (!identical(encodedKey, key) || !identical(encodedValue, mapValue)) {
+          changed = true;
+        }
       });
-      return mapped;
+      if (!changed) return value;
+      return NativeTransferMap(emptyMapTemplate(value), entries);
     }
 
     return value;
@@ -117,104 +193,125 @@ dynamic encodeNativeTransferPayload(
   final encodedPayload = encodeValue(payload);
   if (packets.isEmpty) return payload;
 
-  return <String, Object?>{
-    _envelopeMarkerKey: true,
-    _payloadKey: encodedPayload,
-    _packetsKey: packets,
-  };
+  return NativeTransferEnvelope(encodedPayload, packets);
 }
 
 /// Decodes payload encoded by [encodeNativeTransferPayload].
 dynamic decodeNativeTransferPayload(dynamic payload) {
-  if (payload is! Map) return payload;
-  if (payload[_envelopeMarkerKey] != true) return payload;
+  if (payload is! NativeTransferEnvelope) return payload;
 
-  final rawPackets = payload[_packetsKey];
-  if (rawPackets is! List) return payload[_payloadKey];
+  final packets = payload.packets;
+  final buffers = List<ByteBuffer?>.filled(packets.length, null);
 
-  final packets = List<TransferableTypedData?>.filled(rawPackets.length, null);
-  final buffers = List<ByteBuffer?>.filled(rawPackets.length, null);
-
-  for (var index = 0; index < rawPackets.length; index++) {
-    final rawPacket = rawPackets[index];
-    if (rawPacket is! TransferableTypedData) continue;
-    packets[index] = rawPacket;
-  }
-
-  ByteBuffer? materializeBuffer(int index) {
-    if (index < 0 || index >= packets.length) return null;
-    if (buffers[index] != null) return buffers[index];
-    final packet = packets[index];
-    if (packet == null) return null;
-    final buffer = packet.materialize();
+  ByteBuffer materializeBuffer(int index) {
+    final cached = buffers[index];
+    if (cached != null) return cached;
+    final buffer = packets[index].materialize();
     buffers[index] = buffer;
     return buffer;
   }
 
-  TransferableTypedData? transferablePacketAt(int index) {
-    if (index < 0 || index >= packets.length) return null;
-    return packets[index];
-  }
-
-  dynamic decodeRef(Map<Object?, Object?> value) {
-    final type = value[_typeKey];
-    final index = value[_indexKey];
-    final offset = value[_offsetKey];
-    final length = value[_lengthKey];
-
-    if (type is! String || index is! int) return value;
-
-    if (type == 'ttd') {
-      return transferablePacketAt(index) ?? value;
+  dynamic decodeRef(NativeTransferRef ref) {
+    final index = ref.packetIndex;
+    if (index < 0 || index >= packets.length) {
+      throw StateError('Unknown transfer packet index: $index');
     }
 
-    if (offset is! int || length is! int) return value;
-    if (offset < 0 || length < 0) return value;
+    final kind = ref.kind;
+    if (kind == 'ttd') return packets[index];
+
+    if (kind != 'u8' && kind != 'bb') {
+      throw StateError('Unknown transfer ref kind: $kind');
+    }
+
+    final offset = ref.offsetInBytes;
+    final length = ref.lengthInBytes;
+    if (offset < 0 || length < 0) {
+      throw StateError(
+        'Invalid transfer range: offset=$offset, length=$length',
+      );
+    }
 
     final buffer = materializeBuffer(index);
-    if (buffer == null) return value;
-    if (offset + length > buffer.lengthInBytes) return value;
+    if (offset + length > buffer.lengthInBytes) {
+      throw StateError(
+        'Transfer range out of bounds: offset=$offset, length=$length, '
+        'bufferLength=${buffer.lengthInBytes}',
+      );
+    }
 
-    if (type == 'u8') {
-      return Uint8List.view(buffer, offset, length);
-    }
-    if (type == 'bb') {
-      return buffer;
-    }
-    return value;
+    if (kind == 'bb') return buffer;
+    return Uint8List.view(buffer, offset, length);
   }
 
   dynamic decodeValue(dynamic value) {
-    if (value is Map && value[_refMarkerKey] == true) {
-      return decodeRef(value);
-    }
+    if (value is NativeTransferRef) return decodeRef(value);
 
-    // TypedData (Uint8List, etc.) implements List<int> — must be checked
-    // first so it is returned as-is rather than iterated element-by-element.
-    if (value is TypedData) return value;
-
-    if (value is List) {
-      return value.map<Object?>(decodeValue).toList();
-    }
-
-    if (value is Map) {
-      if (value.keys.every((key) => key is String)) {
-        final mapped = <String, Object?>{};
-        value.forEach((key, mapValue) {
-          mapped[key as String] = decodeValue(mapValue);
-        });
-        return mapped;
+    if (value is NativeTransferList) {
+      final template = value.template;
+      if (template is! List) {
+        throw StateError('Invalid list template: ${template.runtimeType}');
       }
-
-      final mapped = <Object?, Object?>{};
-      value.forEach((key, mapValue) {
-        mapped[key] = decodeValue(mapValue);
-      });
-      return mapped;
+      final out = template.toList();
+      for (final item in value.items) {
+        (out as List<Object?>).add(decodeValue(item));
+      }
+      return out;
     }
 
+    if (value is NativeTransferMap) {
+      final template = value.template;
+      if (template is! Map) {
+        throw StateError('Invalid map template: ${template.runtimeType}');
+      }
+      final entries = value.entries;
+      if (entries.length.isOdd) {
+        throw StateError(
+          'Invalid map entries: expected even length, got ${entries.length}',
+        );
+      }
+      for (var index = 0; index < entries.length; index += 2) {
+        final key = decodeValue(entries[index]);
+        final mapValue = decodeValue(entries[index + 1]);
+        (template as Map<Object?, Object?>)[key] = mapValue;
+      }
+      return template;
+    }
+
+    // TypedData (Uint8List, etc.) implements List<int> — never a container
+    // node.
+    if (value is TypedData) return value;
     return value;
   }
 
-  return decodeValue(payload[_payloadKey]);
+  return decodeValue(payload.payload);
+}
+
+/// Returns an empty map that preserves the reified key/value types of
+/// [source].
+///
+/// Known limitation: changed maps with user-defined class values fall through
+/// to `Map<String, Object?>` (string keys) or `Map<Object?, Object?>` (other
+/// keys), so typed iteration may lose the original value type.
+Map<Object?, Object?> emptyMapTemplate(Map<dynamic, dynamic> source) {
+  if (source is Map<String, Uint8List>) return <String, Uint8List>{};
+  if (source is Map<String, ByteBuffer>) return <String, ByteBuffer>{};
+  if (source is Map<String, TransferableTypedData>) {
+    return <String, TransferableTypedData>{};
+  }
+  if (source is Map<String, TypedData>) return <String, TypedData>{};
+  if (source is Map<String, List<Uint8List>>) {
+    return <String, List<Uint8List>>{};
+  }
+  if (source is Map<String, List<int>>) return <String, List<int>>{};
+  if (source is Map<String, Map<String, Object?>>) {
+    return <String, Map<String, Object?>>{};
+  }
+  if (source is Map<String, List<Object?>>) return <String, List<Object?>>{};
+  if (source is Map<int, Uint8List>) return <int, Uint8List>{};
+  if (source is Map<int, Object?>) return <int, Object?>{};
+  if (source is Map<Uint8List, int>) return <Uint8List, int>{};
+  if (source is Map<ByteBuffer, int>) return <ByteBuffer, int>{};
+  if (source is Map<String, Object?>) return <String, Object?>{};
+  return <Object?, Object?>{};
 }

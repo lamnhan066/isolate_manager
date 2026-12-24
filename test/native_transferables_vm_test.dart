@@ -11,6 +11,12 @@ import 'package:test/test.dart';
 Map<String, Object?> echoMap(Map<String, Object?> value) => value;
 
 @pragma('vm:entry-point')
+List<Uint8List> echoUint8ListList(List<Uint8List> value) => value;
+
+@pragma('vm:entry-point')
+Map<String, Uint8List> echoUint8ListMap(Map<String, Uint8List> value) => value;
+
+@pragma('vm:entry-point')
 void transferResultWorker(dynamic params) {
   final controller =
       IsolateManagerController<Map<String, Object?>, Map<String, Object?>>(
@@ -110,6 +116,57 @@ void main() {
 
       await manager.stop();
     });
+
+    test(
+      'round-trip List<Uint8List> echo with transferables',
+      () async {
+        final manager = IsolateManager<List<Uint8List>, List<Uint8List>>.create(
+          echoUint8ListList,
+        );
+        await manager.start();
+
+        final first = Uint8List.fromList(<int>[1, 2, 3]);
+        final second = Uint8List.fromList(<int>[4, 5, 6]);
+
+        final result = await manager.compute(
+          <Uint8List>[first, second],
+          transferables: <Object>[first.buffer],
+        );
+
+        expect(result, isA<List<Uint8List>>());
+        expect(result[0], orderedEquals(<int>[1, 2, 3]));
+        expect(result[1], orderedEquals(<int>[4, 5, 6]));
+
+        await manager.stop();
+      },
+      timeout: const Timeout(Duration(seconds: 15)),
+    );
+
+    test(
+      'round-trip Map<String, Uint8List> echo with transferables',
+      () async {
+        final manager = IsolateManager<
+          Map<String, Uint8List>,
+          Map<String, Uint8List>
+        >.create(echoUint8ListMap);
+        await manager.start();
+
+        final first = Uint8List.fromList(<int>[7, 8, 9]);
+        final second = Uint8List.fromList(<int>[10, 11]);
+
+        final result = await manager.compute(
+          <String, Uint8List>{'a': first, 'b': second},
+          transferables: <Object>[first.buffer],
+        );
+
+        expect(result, isA<Map<String, Uint8List>>());
+        expect(result['a'], orderedEquals(<int>[7, 8, 9]));
+        expect(result['b'], orderedEquals(<int>[10, 11]));
+
+        await manager.stop();
+      },
+      timeout: const Timeout(Duration(seconds: 15)),
+    );
 
     test(
       'main to worker supports TransferableTypedData in transferables',
