@@ -61,8 +61,12 @@ sealed class ImType<T extends Object> {
   @override
   int get hashCode => _value.hashCode;
 
+  // Unreachable via public API: `ImType` is sealed and every concrete
+  // subclass overrides `toString`.
+  // coverage:ignore-start
   @override
   String toString() => 'ImType($_value)';
+  // coverage:ignore-end
 }
 
 /// A wrapper for [num] values.

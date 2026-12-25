@@ -583,12 +583,16 @@ class IsolateManager<R, P> {
                   customConverter: converter,
                   enableWasmConverter: enableWasmConverter,
                 ),
+            // Web Worker-only converter; the VM isolate channel never
+            // invokes it.
+            // coverage:ignore-start
             workerConverter:
                 (value) => converterHelper(
                   value,
                   customConverter: workerConverter,
                   enableWasmConverter: enableWasmConverter,
                 ),
+            // coverage:ignore-end
             debugMode: isDebug,
           ).then(
             (value) =>
@@ -614,12 +618,16 @@ class IsolateManager<R, P> {
                   customConverter: converter,
                   enableWasmConverter: enableWasmConverter,
                 ),
+            // Web Worker-only converter; the VM isolate channel never
+            // invokes it.
+            // coverage:ignore-start
             workerConverter:
                 (value) => converterHelper(
                   value,
                   customConverter: workerConverter,
                   enableWasmConverter: enableWasmConverter,
                 ),
+            // coverage:ignore-end
             debugMode: isDebug,
           ).then((value) => _isolates[value] = false),
       ]);

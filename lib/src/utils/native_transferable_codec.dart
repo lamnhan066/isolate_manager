@@ -559,5 +559,6 @@ TypedData _typedDataView(
     case 'f64x2':
       return Float64x2List.view(buffer, offset, length ~/ 16);
   }
-  throw StateError('Unknown transfer ref kind: $kind');
+  // Unreachable: decodeRef validates `kind` via `_elementSizeOf` first.
+  throw StateError('Unknown transfer ref kind: $kind'); // coverage:ignore-line
 }

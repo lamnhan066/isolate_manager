@@ -789,6 +789,166 @@ void main() {
       expect(decodedView[0].w, 8);
     });
 
+    test('round-trips remaining TypedData view kinds', () {
+      T roundTrip<T extends TypedData>(T view, ByteBuffer buffer) =>
+          decodeNativeTransferPayload(
+                encodeNativeTransferPayload(
+                  view,
+                  transferables: <Object>[buffer],
+                ),
+              )
+              as T;
+
+      final clampedBacking = Uint8List.fromList(<int>[10, 20, 30, 40]);
+      final clamped = Uint8ClampedList.view(clampedBacking.buffer, 1, 2);
+      final clampedDecoded = roundTrip(clamped, clampedBacking.buffer);
+      expect(clampedDecoded.offsetInBytes, 1);
+      expect(clampedDecoded.lengthInBytes, 2);
+      expect(clampedDecoded, orderedEquals(<int>[20, 30]));
+
+      final i8Backing = Int8List.fromList(<int>[1, -2, 3, -4]);
+      final i8 = Int8List.view(i8Backing.buffer, 1, 2);
+      final i8Decoded = roundTrip(i8, i8Backing.buffer);
+      expect(i8Decoded.offsetInBytes, 1);
+      expect(i8Decoded, orderedEquals(<int>[-2, 3]));
+
+      final i16Backing = Int16List.fromList(<int>[1, -2, 3]);
+      final i16 = Int16List.view(i16Backing.buffer, 2, 2);
+      final i16Decoded = roundTrip(i16, i16Backing.buffer);
+      expect(i16Decoded.offsetInBytes, 2);
+      expect(i16Decoded, orderedEquals(<int>[-2, 3]));
+
+      final u32Backing = Uint32List.fromList(<int>[1, 2, 3]);
+      final u32 = Uint32List.view(u32Backing.buffer, 4, 2);
+      final u32Decoded = roundTrip(u32, u32Backing.buffer);
+      expect(u32Decoded.offsetInBytes, 4);
+      expect(u32Decoded, orderedEquals(<int>[2, 3]));
+
+      final i64Backing = Int64List.fromList(<int>[1, -2, 3]);
+      final i64 = Int64List.view(i64Backing.buffer, 8, 2);
+      final i64Decoded = roundTrip(i64, i64Backing.buffer);
+      expect(i64Decoded.offsetInBytes, 8);
+      expect(i64Decoded, orderedEquals(<int>[-2, 3]));
+
+      final u64Backing = Uint64List.fromList(<int>[4, 5, 6]);
+      final u64 = Uint64List.view(u64Backing.buffer, 8, 2);
+      final u64Decoded = roundTrip(u64, u64Backing.buffer);
+      expect(u64Decoded.offsetInBytes, 8);
+      expect(u64Decoded, orderedEquals(<int>[5, 6]));
+
+      final f32Backing = Float32List.fromList(<double>[1.5, -2.5, 3.5]);
+      final f32 = Float32List.view(f32Backing.buffer, 4, 2);
+      final f32Decoded = roundTrip(f32, f32Backing.buffer);
+      expect(f32Decoded.offsetInBytes, 4);
+      expect(f32Decoded, orderedEquals(<double>[-2.5, 3.5]));
+
+      final i32x4Backing = Int32x4List.fromList(<Int32x4>[
+        Int32x4(1, 2, 3, 4),
+        Int32x4(5, 6, 7, 8),
+      ]);
+      final i32x4 = Int32x4List.view(i32x4Backing.buffer, 16, 1);
+      final i32x4Decoded = roundTrip(i32x4, i32x4Backing.buffer);
+      expect(i32x4Decoded.offsetInBytes, 16);
+      expect(i32x4Decoded.lengthInBytes, 16);
+      expect(i32x4Decoded.length, 1);
+      expect(i32x4Decoded[0].x, 5);
+      expect(i32x4Decoded[0].y, 6);
+      expect(i32x4Decoded[0].z, 7);
+      expect(i32x4Decoded[0].w, 8);
+
+      final f64x2Backing = Float64x2List.fromList(<Float64x2>[
+        Float64x2(1, 2),
+        Float64x2(3, 4),
+      ]);
+      final f64x2 = Float64x2List.view(f64x2Backing.buffer, 16, 1);
+      final f64x2Decoded = roundTrip(f64x2, f64x2Backing.buffer);
+      expect(f64x2Decoded.offsetInBytes, 16);
+      expect(f64x2Decoded.lengthInBytes, 16);
+      expect(f64x2Decoded.length, 1);
+      expect(f64x2Decoded[0].x, 3);
+      expect(f64x2Decoded[0].y, 4);
+    });
+
+    test('preserves typed Map templates for remaining container arms', () {
+      final clampedBacking = Uint8List.fromList(<int>[1, 2, 3]);
+      final clampedMap = <String, Uint8ClampedList>{
+        'v': Uint8ClampedList.view(clampedBacking.buffer, 1, 2),
+      };
+      final clampedDecoded = decodeNativeTransferPayload(
+        encodeNativeTransferPayload(
+          clampedMap,
+          transferables: <Object>[clampedBacking.buffer],
+        ),
+      );
+      expect(clampedDecoded, isA<Map<String, Uint8ClampedList>>());
+      expect(
+        (clampedDecoded as Map<String, Uint8ClampedList>)['v'],
+        orderedEquals(<int>[2, 3]),
+      );
+
+      final f32x4Backing = Float32x4List.fromList(<Float32x4>[
+        Float32x4(1, 2, 3, 4),
+      ]);
+      final f32x4Map = <String, Float32x4List>{'v': f32x4Backing};
+      final f32x4Decoded = decodeNativeTransferPayload(
+        encodeNativeTransferPayload(
+          f32x4Map,
+          transferables: <Object>[f32x4Backing.buffer],
+        ),
+      );
+      expect(f32x4Decoded, isA<Map<String, Float32x4List>>());
+      final f32x4Value = (f32x4Decoded as Map<String, Float32x4List>)['v']!;
+      expect(f32x4Value[0].x, 1);
+      expect(f32x4Value[0].w, 4);
+
+      final packet = TransferableTypedData.fromList([
+        Uint8List.fromList(<int>[7, 8]),
+      ]);
+      final ttdMap = <String, TransferableTypedData>{'p': packet};
+      final ttdDecoded = decodeNativeTransferPayload(
+        encodeNativeTransferPayload(ttdMap, transferables: <Object>[packet]),
+      );
+      expect(ttdDecoded, isA<Map<String, TransferableTypedData>>());
+      expect(
+        identical(
+          (ttdDecoded as Map<String, TransferableTypedData>)['p'],
+          packet,
+        ),
+        isTrue,
+      );
+
+      final listSource = Uint8List.fromList(<int>[4, 5]);
+      final listMap = <String, List<Uint8List>>{
+        'l': <Uint8List>[listSource],
+      };
+      final listDecoded = decodeNativeTransferPayload(
+        encodeNativeTransferPayload(
+          listMap,
+          transferables: <Object>[listSource.buffer],
+        ),
+      );
+      expect(listDecoded, isA<Map<String, List<Uint8List>>>());
+      final listValue = (listDecoded as Map<String, List<Uint8List>>)['l']!;
+      expect(listValue, isA<List<Uint8List>>());
+      expect(listValue.single, orderedEquals(<int>[4, 5]));
+
+      final nestedSource = Uint8List.fromList(<int>[6, 7]);
+      final nestedMap = <String, Map<String, Object?>>{
+        'm': <String, Object?>{'b': nestedSource},
+      };
+      final nestedDecoded = decodeNativeTransferPayload(
+        encodeNativeTransferPayload(
+          nestedMap,
+          transferables: <Object>[nestedSource.buffer],
+        ),
+      );
+      expect(nestedDecoded, isA<Map<String, Map<String, Object?>>>());
+      final nestedValue =
+          (nestedDecoded as Map<String, Map<String, Object?>>)['m']!;
+      expect(nestedValue, isA<Map<String, Object?>>());
+      expect(nestedValue['b'], orderedEquals(<int>[6, 7]));
+    });
+
     test('transfers buffer used only as Map key', () {
       final source = Uint8List.fromList(<int>[1, 2, 3, 4]);
       final payload = <ByteBuffer, int>{source.buffer: 7};
