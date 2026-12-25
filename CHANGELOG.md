@@ -1,4 +1,4 @@
-## Unreleased
+## 7.0.0-rc.1
 
 * BREAKING CHANGE: Raise the minimum supported Flutter version to `>=3.50.0` and Dart SDK to `>=3.14.0`.
 * BREAKING CHANGE: Abstract interfaces `IsolateContactor.sendMessage`, `IsolateContactorController.sendIsolate`, and `IsolateContactorController.sendResult` gained an optional named `transferables` parameter (PR #57). External implementers must update their overrides; callers are unaffected.
