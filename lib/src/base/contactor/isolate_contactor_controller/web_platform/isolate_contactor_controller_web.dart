@@ -15,13 +15,10 @@ class IsolateContactorControllerImplFuture<R, P>
   /// Implementation of the [IsolateContactorController] in `web` with `Worker`.
   IsolateContactorControllerImplFuture(
     dynamic params, {
-    required void Function()? onDispose,
-    required R Function(dynamic)? converter,
-    required bool debugMode,
-  }) : _debugMode = debugMode,
-       _converter = converter,
-       _onDispose = onDispose,
-       _delegate = _extractController(params),
+    required this._onDispose,
+    required this._converter,
+    required this._debugMode,
+  }) : _delegate = _extractController(params),
        _initialParams = params is List ? params.first : null,
        _mainStreamController = StreamController<R>.broadcast(),
        _isolateStreamController = StreamController<P>.broadcast() {

@@ -9,18 +9,15 @@ import 'package:isolate_manager/src/base/contactor/models/isolate_state.dart';
 class IsolateContactorInternal<R, P> extends IsolateContactor<R, P> {
   /// Internal instance
   IsolateContactorInternal._({
-    required IsolateCustomFunction isolateFunction,
-    required dynamic isolateParam,
-    required String workerName,
+    required IsolateCustomFunction this._isolateFunction,
+    required dynamic this._isolateParam,
+    required this._workerName,
     required IsolateConverter<R> converter,
     required IsolateConverter<R> workerConverter,
     required ReceivePort receivePort,
     required super.debugName,
     super.debugMode,
-  }) : _isolateFunction = isolateFunction,
-       _workerName = workerName,
-       _isolateParam = isolateParam,
-       _receivePort = receivePort,
+  }) : _receivePort = receivePort,
        _isolateContactorController = IsolateContactorControllerImpl(
          receivePort,
          converter: converter,

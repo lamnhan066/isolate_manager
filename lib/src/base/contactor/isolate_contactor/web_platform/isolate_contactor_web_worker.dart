@@ -13,16 +13,14 @@ class IsolateContactorInternalWorker<R, P>
     extends IsolateContactorInternal<R, P> {
   /// Create an instance
   IsolateContactorInternalWorker._({
-    required IsolateCustomFunction isolateFunction,
-    required Object? isolateParam,
+    required IsolateCustomFunction this._isolateFunction,
+    required Object? this._isolateParam,
     required String workerName,
     required IsolateConverter<R> converter,
     required IsolateConverter<R> workerConverter,
     required super.debugName,
     super.debugMode,
-  }) : _isolateFunction = isolateFunction,
-       _isolateParam = isolateParam,
-       _isolateContactorController = IsolateContactorControllerImpl(
+  }) : _isolateContactorController = IsolateContactorControllerImpl(
          Worker('$workerName.js'.toJS),
          converter: converter,
          workerConverter: workerConverter,

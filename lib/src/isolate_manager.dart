@@ -51,7 +51,7 @@ class IsolateManager<R, P> {
   IsolateManager.create(
     IsolateFunction<R, P> this.isolateFunction, {
     String? workerName,
-    String debugName = 'normal',
+    String this._debugName = 'normal',
     this.concurrent = 1,
     this.converter,
     this.workerConverter,
@@ -61,7 +61,6 @@ class IsolateManager<R, P> {
     this.isDebug = false,
   }) : isCustomIsolate = false,
        queueStrategy = queueStrategy ?? UnlimitedStrategy(),
-       _debugName = debugName,
        _workerName = normalizePath(workerName) {
     IsolateContactor.debugLogPrefix = debugLogPrefix;
   }
@@ -100,7 +99,7 @@ class IsolateManager<R, P> {
   IsolateManager.createCustom(
     IsolateCustomFunction this.isolateFunction, {
     String? workerName,
-    String debugName = 'custom',
+    String this._debugName = 'custom',
     this.concurrent = 1,
     this.converter,
     this.workerConverter,
@@ -110,7 +109,6 @@ class IsolateManager<R, P> {
     this.isDebug = false,
   }) : isCustomIsolate = true,
        queueStrategy = queueStrategy ?? UnlimitedStrategy(),
-       _debugName = debugName,
        _workerName = normalizePath(workerName) {
     // Set the debug log prefix.
     IsolateContactor.debugLogPrefix = debugLogPrefix;

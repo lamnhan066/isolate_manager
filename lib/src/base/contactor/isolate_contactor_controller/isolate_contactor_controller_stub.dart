@@ -15,16 +15,13 @@ class IsolateContactorControllerImpl<R, P>
   /// Implementation of the [IsolateContactorController] in `io`.
   IsolateContactorControllerImpl(
     dynamic params, {
-    required void Function()? onDispose,
-    required R Function(dynamic)? converter,
+    required this._onDispose,
+    required this._converter,
     // For internal use only
     // ignore: avoid_unused_constructor_parameters
     required R Function(dynamic)? workerConverter,
-    required bool debugMode,
-  }) : _debugMode = debugMode,
-       _onDispose = onDispose,
-       _converter = converter,
-       _initialParams = params is List ? params.first : null,
+    required this._debugMode,
+  }) : _initialParams = params is List ? params.first : null,
        _delegate = params is List
            ? IsolateChannel.connectSend(params.last as SendPort)
            : IsolateChannel.connectReceive(params as ReceivePort),

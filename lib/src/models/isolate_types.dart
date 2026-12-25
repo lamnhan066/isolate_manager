@@ -102,7 +102,6 @@ class ImString extends ImType<String> {
 /// Use [ImBool] when transferring boolean values between isolates.
 class ImBool extends ImType<bool> {
   /// Creates an [ImBool] with the given boolean [_value].
-  // ignore: avoid_positional_boolean_parameters
   const ImBool(super._value);
 
   @override

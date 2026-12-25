@@ -15,13 +15,10 @@ class IsolateContactorControllerImplWorker<R, P>
   /// Implementation of the [IsolateContactorController] in `web` with `Worker`.
   IsolateContactorControllerImplWorker(
     dynamic params, {
-    required void Function()? onDispose,
-    required R Function(dynamic) workerConverter,
-    required bool debugMode,
-  }) : _debugMode = debugMode,
-       _workerConverter = workerConverter,
-       _onDispose = onDispose,
-       _delegate = params is List
+    required this._onDispose,
+    required this._workerConverter,
+    required this._debugMode,
+  }) : _delegate = params is List
            ? (params.last as IsolateContactorControllerImpl).controller
                  as Worker
            : params as Worker,
