@@ -12,8 +12,13 @@ Future<R> platformExecuteImpl<R extends Object?, P extends Object?>({
   required Object? workerParams,
   required bool priority,
   required bool enableWasmConverter,
+  List<Object>? transferables,
 }) async {
-  final result = await manager.compute([function, params], priority: priority);
+  final result = await manager.compute(
+    [function, params],
+    priority: priority,
+    transferables: transferables,
+  );
   return converterHelper<R>(result, enableWasmConverter: enableWasmConverter);
 }
 

@@ -20,6 +20,8 @@ class IsolateQueue<R, P> {
   /// Control when to return the needed result.
   final IsolateCallback<R> callback;
 
-  /// Optional list of transferable objects for zero-copy transfer on web.
+  /// Optional list of transferable objects for transfer.
+  /// On WASM these are omitted by default unless `enableWasmTransferables`
+  /// is enabled.
   final List<Object>? transferables;
 }

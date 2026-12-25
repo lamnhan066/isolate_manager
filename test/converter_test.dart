@@ -62,7 +62,10 @@ void main() {
         final result = converterHelper<int>(12.8);
         expect(result, 12);
       } else {
-        expect(() => converterHelper<int>(12.8), throwsA(anything));
+        expect(
+          () => converterHelper<int>(12.8),
+          throwsA(isA<TypeError>()),
+        );
       }
     });
 

@@ -108,6 +108,10 @@ class IsolateManagerShared {
   ///
   /// [workerParams] is specific params for `Worker`, [params] will be use if this value is null.
   ///
+  /// [transferables] is an optional list of transferable objects forwarded to
+  /// the underlying [IsolateManager.compute]; see [IsolateManager.compute] for
+  /// supported types and platform behavior.
+  ///
   /// Equavient of [compute].
   Future<R> call<R extends Object?, P extends Object?>(
     IsolateFunction<R, P> function,
@@ -116,6 +120,7 @@ class IsolateManagerShared {
     Object? workerParams,
     bool enableWasmConverter = true,
     bool priority = false,
+    List<Object>? transferables,
   }) {
     return _execute(
       function,
@@ -124,6 +129,7 @@ class IsolateManagerShared {
       workerParams: workerParams,
       priority: priority,
       enableWasmConverter: enableWasmConverter,
+      transferables: transferables,
     );
   }
 
@@ -133,6 +139,10 @@ class IsolateManagerShared {
   /// You can ignore this parameter when the [workerMappings] is specified.
   ///
   /// [workerParams] is specific params for `Worker`, [params] will be use if this value is null.
+  ///
+  /// [transferables] is an optional list of transferable objects forwarded to
+  /// the underlying [IsolateManager.compute]; see [IsolateManager.compute] for
+  /// supported types and platform behavior.
   Future<R> compute<R extends Object?, P extends Object?>(
     IsolateFunction<R, P> function,
     P params, {
@@ -140,6 +150,7 @@ class IsolateManagerShared {
     Object? workerParams,
     bool enableWasmConverter = true,
     bool priority = false,
+    List<Object>? transferables,
   }) {
     return _execute(
       function,
@@ -148,6 +159,7 @@ class IsolateManagerShared {
       workerParams: workerParams,
       priority: priority,
       enableWasmConverter: enableWasmConverter,
+      transferables: transferables,
     );
   }
 
@@ -159,6 +171,7 @@ class IsolateManagerShared {
     Object? workerParams,
     bool enableWasmConverter = true,
     bool priority = false,
+    List<Object>? transferables,
   }) async {
     return platformExecute<R, P>(
       manager: _manager,
@@ -175,6 +188,7 @@ class IsolateManagerShared {
       workerParams: workerParams,
       priority: priority,
       enableWasmConverter: enableWasmConverter,
+      transferables: transferables,
     );
   }
 

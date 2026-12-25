@@ -171,6 +171,9 @@ class IsolateManager<R, P> {
   /// );
   /// ```
   ///
+  /// [transferables] - Optional list of transferable objects forwarded to
+  /// [compute]. See [compute] for supported types and platform behavior.
+  ///
   /// Set [isDebug] to `true` to enable debug logging.
   static Future<R> run<R>(
     FutureOr<R> Function() computation, {
@@ -181,6 +184,7 @@ class IsolateManager<R, P> {
     IsolateConverter<R>? workerConverter,
     bool enableWasmConverter = true,
     bool enableWasmTransferables = false,
+    List<Object>? transferables,
     bool isDebug = false,
   }) {
     return runFunction<R, Object?>(
@@ -192,6 +196,7 @@ class IsolateManager<R, P> {
       workerConverter: workerConverter,
       enableWasmConverter: enableWasmConverter,
       enableWasmTransferables: enableWasmTransferables,
+      transferables: transferables,
       isDebug: isDebug,
     );
   }
@@ -223,6 +228,9 @@ class IsolateManager<R, P> {
   /// final result = await IsolateManager.runFunction(fibonacciRecursive, 40);
   /// ```
   ///
+  /// [transferables] - Optional list of transferable objects forwarded to
+  /// [compute]. See [compute] for supported types and platform behavior.
+  ///
   /// Set [isDebug] to `true` to enable debug logging.
   static Future<R> runFunction<R, P>(
     IsolateFunction<R, P> function,
@@ -233,6 +241,7 @@ class IsolateManager<R, P> {
     IsolateConverter<R>? workerConverter,
     bool enableWasmConverter = true,
     bool enableWasmTransferables = false,
+    List<Object>? transferables,
     bool isDebug = false,
   }) async {
     final im = IsolateManager<R, P>.create(
@@ -248,7 +257,7 @@ class IsolateManager<R, P> {
 
     await im.start();
     try {
-      return await im.compute(parameter);
+      return await im.compute(parameter, transferables: transferables);
     } finally {
       await im.stop();
     }
@@ -297,6 +306,9 @@ class IsolateManager<R, P> {
   /// );
   /// ```
   ///
+  /// [transferables] - Optional list of transferable objects forwarded to
+  /// [compute]. See [compute] for supported types and platform behavior.
+  ///
   /// Set [isDebug] to `true` to enable debug logging.
   static Future<R> runCustomFunction<R, P>(
     IsolateCustomFunction function,
@@ -308,6 +320,7 @@ class IsolateManager<R, P> {
     IsolateCallback<R>? callback,
     bool enableWasmConverter = true,
     bool enableWasmTransferables = false,
+    List<Object>? transferables,
     bool isDebug = false,
   }) async {
     final im = IsolateManager<R, P>.createCustom(
@@ -323,7 +336,11 @@ class IsolateManager<R, P> {
 
     await im.start();
     try {
-      return await im.compute(parameter, callback: callback);
+      return await im.compute(
+        parameter,
+        callback: callback,
+        transferables: transferables,
+      );
     } finally {
       await im.stop();
     }
@@ -566,12 +583,16 @@ class IsolateManager<R, P> {
                   customConverter: converter,
                   enableWasmConverter: enableWasmConverter,
                 ),
+            // Web Worker-only converter; the VM isolate channel never
+            // invokes it.
+            // coverage:ignore-start
             workerConverter:
                 (value) => converterHelper(
                   value,
                   customConverter: workerConverter,
                   enableWasmConverter: enableWasmConverter,
                 ),
+            // coverage:ignore-end
             debugMode: isDebug,
           ).then(
             (value) =>
@@ -597,12 +618,16 @@ class IsolateManager<R, P> {
                   customConverter: converter,
                   enableWasmConverter: enableWasmConverter,
                 ),
+            // Web Worker-only converter; the VM isolate channel never
+            // invokes it.
+            // coverage:ignore-start
             workerConverter:
                 (value) => converterHelper(
                   value,
                   customConverter: workerConverter,
                   enableWasmConverter: enableWasmConverter,
                 ),
+            // coverage:ignore-end
             debugMode: isDebug,
           ).then((value) => _isolates[value] = false),
       ]);
@@ -802,6 +827,19 @@ class IsolateManager<R, P> {
   ///       return true;
   ///  });
   /// ```
+  ///
+  /// [transferables] - Optional list of `TransferableTypedData`, `TypedData`
+  /// views, or `ByteBuffer`s to transfer with the payload. On native (VM) the
+  /// codec copies the whole underlying buffer once into a
+  /// `TransferableTypedData` and sends it in O(1); the source buffer remains
+  /// usable afterwards. On web with dart2js the buffers are transferred via
+  /// the `postMessage` transfer list, which requires a Worker via [workerName]
+  /// (Future mode without `workerName` rejects transferables with
+  /// `UnsupportedError`). On WASM transferables are omitted by default unless
+  /// `enableWasmTransferables` is `true`. Unsupported items are ignored with a
+  /// debug warning in debug builds.
+  ///
+  /// [call] and [sendMessage] delegate to [compute] with the same parameters.
   Future<R> compute(
     P params, {
     IsolateCallback<R>? callback,

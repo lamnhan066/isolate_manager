@@ -12,11 +12,17 @@ class IsolateManagerControllerImpl<R, P>
   ///
   /// The [params] is a default parameter of a custom isolate function.
   /// `onDispose` will be called when the controller is disposed.
-  IsolateManagerControllerImpl(dynamic params, {void Function()? onDispose})
-    : _delegate = IsolateContactorController<R, P>(
-        params,
-        onDispose: onDispose,
-      );
+  IsolateManagerControllerImpl(
+    dynamic params, {
+    void Function()? onDispose,
+    // Accepted for API parity; native transferables are always handled by the
+    // codec.
+    // ignore: avoid_unused_constructor_parameters
+    bool enableWasmTransferables = false,
+  }) : _delegate = IsolateContactorController<R, P>(
+         params,
+         onDispose: onDispose,
+       );
 
   /// Delegation of IsolateContactor.
   final IsolateContactorController<R, P> _delegate;

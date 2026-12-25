@@ -13,6 +13,7 @@ R converterHelper<R>(
   bool enableWasmConverter = true,
 }) {
   dynamic effectiveValue = value;
+  // WASM-only branches are not captured in the combined LCOV report.
   // coverage:ignore-start
   if (enableWasmConverter && kIsWasm) {
     if (isSubtype<R, Uint8List>()) {

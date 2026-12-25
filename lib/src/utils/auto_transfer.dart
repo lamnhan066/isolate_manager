@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:typed_data';
 
 import 'package:isolate_manager/src/isolate_manager.dart';
@@ -8,10 +9,15 @@ import 'package:isolate_manager/src/isolate_manager.dart';
 /// - TransferableTypedData on native platforms (when transferables are provided)
 /// - ArrayBuffer transfer list on web platforms
 extension AutoTransferExtension<R, P> on IsolateManagerController<R, P> {
-  /// Send result with automatic zero-copy transfer detection.
+  /// Send result with automatic transfer detection.
   ///
-  /// On web: Extracts ArrayBuffers from Uint8List/ByteBuffer in [result]
-  /// On native: Uses TransferableTypedData for extracted buffers
+  /// Automatically finds transferables in [result] by traversing [Map] keys and
+  /// values and [Iterable]s (lists, sets and lazy iterables). Fields of custom
+  /// objects and records are not traversed.
+  ///
+  /// On web: Extracts ArrayBuffers from TypedData/ByteBuffer in [result]
+  /// On native: Adds buffer references for the transfer codec, which rewrites
+  /// references inside List, Map and Set containers
   ///
   /// Example:
   /// ```dart
@@ -25,22 +31,31 @@ extension AutoTransferExtension<R, P> on IsolateManagerController<R, P> {
 
   /// Recursively extract transferable objects from a data structure.
   ///
-  /// Searches through Maps and Lists to find Uint8List/ByteBuffer objects
-  /// and collects them for zero-copy transfer.
+  /// Traverses [Map] keys and values and [Iterable]s (lists, sets and lazy
+  /// iterables) to find TypedData/ByteBuffer objects and collects their
+  /// buffers for transfer. Records and fields of custom objects are ignored.
   List<Object> _extractTransferables(dynamic data) {
     final transferables = <Object>[];
+    final visited = HashSet<Object?>.identity();
 
     void extract(dynamic item) {
       if (item is ByteBuffer) {
-        transferables.add(item);
-      } else if (item is Uint8List) {
-        transferables.add(item.buffer);
+        if (visited.add(item)) transferables.add(item);
+      } else if (item is TypedData) {
+        // TypedData (Uint8List, Int32List, etc.) implements List<int>, so it
+        // must be checked before Iterable.
+        if (visited.add(item)) transferables.add(item.buffer);
       } else if (item is Map) {
-        item.values.forEach(extract);
-      } else if (item is List) {
+        if (!visited.add(item)) return;
+        item.forEach((key, value) {
+          extract(key);
+          extract(value);
+        });
+      } else if (item is Iterable) {
+        if (!visited.add(item)) return;
         item.forEach(extract);
       }
-      // Ignore other types
+      // Ignore other types; records and custom object fields are not traversed.
     }
 
     extract(data);

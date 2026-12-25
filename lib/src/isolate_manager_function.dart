@@ -36,6 +36,9 @@ abstract class IsolateManagerFunction {
   /// was executed, the result will be sent to the main isolate and the `Exception`
   /// will also be sent.
   ///
+  /// Set [enableWasmTransferables] to `true` to allow isolate-to-main
+  /// transferables on WASM (omitted by default).
+  ///
   /// ```dart
   /// void customIsolateFunction(dynamic params) {
   ///   IsolateManagerFunction.customFunction<int, int>(
@@ -63,6 +66,7 @@ abstract class IsolateManagerFunction {
     IsolateOnDisposeCallback<R, P>? onDispose,
     bool autoHandleException = true,
     bool autoHandleResult = true,
+    bool enableWasmTransferables = false,
   }) async {
     // Initialize the controller for the child isolate. This function will be declared
     // with `Map<String, dynamic>` as the return type (.sendResult) and `String` as the parameter type (.sendMessage).
@@ -79,6 +83,7 @@ abstract class IsolateManagerFunction {
                 await subscription?.cancel();
                 await controller.close();
               },
+      enableWasmTransferables: enableWasmTransferables,
     );
 
     await onInit?.call(controller);
@@ -132,6 +137,9 @@ abstract class IsolateManagerFunction {
   /// of the `create` and `createCustom` to `false`. Without it, the `Worker` will
   /// be stucked forever.
   ///
+  /// Set [enableWasmTransferables] to `true` to allow isolate-to-main
+  /// transferables on WASM (omitted by default).
+  ///
   /// If you need to throw an exception, you should only throw the `message`
   /// instead of a whole Object because it may not be shown as expected when
   /// sending back to the main app.
@@ -142,8 +150,13 @@ abstract class IsolateManagerFunction {
   static Future<void> workerFunction<R, P>(
     IsolateWorkerFunction<R, P> function, {
     IsolateOnInitCallback<R, P>? onInit,
+    bool enableWasmTransferables = false,
   }) {
-    return isolateWorkerImpl<R, P>(function, onInit);
+    return isolateWorkerImpl<R, P>(
+      function,
+      onInit,
+      enableWasmTransferables: enableWasmTransferables,
+    );
   }
 
   /// Create a custom Worker function.

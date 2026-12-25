@@ -14,9 +14,13 @@ external DedicatedWorkerGlobalScope get _self;
 /// Create a worker in your `main`.
 Future<void> isolateWorkerImpl<R, P>(
   IsolateWorkerFunction<R, P> function,
-  IsolateOnInitCallback<R, P>? onInit,
-) async {
-  final controller = IsolateManagerController<R, P>(_self);
+  IsolateOnInitCallback<R, P>? onInit, {
+  bool enableWasmTransferables = false,
+}) async {
+  final controller = IsolateManagerController<R, P>(
+    _self,
+    enableWasmTransferables: enableWasmTransferables,
+  );
 
   await onInit?.call(controller);
 

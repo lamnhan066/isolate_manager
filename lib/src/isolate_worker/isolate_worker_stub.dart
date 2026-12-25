@@ -9,8 +9,9 @@ import 'package:isolate_manager/src/isolate_manager_function.dart';
 /// No-op on `io`.
 Future<void> isolateWorkerImpl<R, P>(
   IsolateWorkerFunction<R, P> function,
-  IsolateOnInitCallback<R, P>? onInit,
-) {
+  IsolateOnInitCallback<R, P>? onInit, {
+  bool enableWasmTransferables = false,
+}) {
   throw UnimplementedError('Use only on the Web platform to create a Worker');
 }
 

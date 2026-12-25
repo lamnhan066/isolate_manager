@@ -1,3 +1,21 @@
+## Unreleased
+
+* BREAKING CHANGE: Abstract interfaces `IsolateContactor.sendMessage`, `IsolateContactorController.sendIsolate`, and `IsolateContactorController.sendResult` gained an optional named `transferables` parameter (PR #57). External implementers must update their overrides; callers are unaffected.
+* Native transfer codec:
+  * Preserve typed collection runtime types (`List<E>`, `Map<K, V>`, `Set<E>`) through encode/decode.
+  * Rewrite transfer references inside `Set` containers (cycles and shared `Set` references preserved).
+  * Support cyclic graphs and preserve shared container and leaf references.
+  * Support all `TypedData` views and buffers used as map keys; ignore unsupported transferables with a debug warning.
+  * Validate malformed transfer envelopes and ranges with `StateError`.
+* Web:
+  * Deduplicate transfer buffers before `postMessage` to avoid `DataCloneError`.
+  * Web Future mode (no `workerName`) rejects transferables with `UnsupportedError` instead of silently ignoring them.
+  * WASM worker `sendResult` omits transferables by default unless `enableWasmTransferables` is enabled.
+  * Expose `enableWasmTransferables` on `IsolateManagerController` and `IsolateManagerFunction.customFunction` / `workerFunction` for isolate-to-main WASM transfers.
+* `AutoTransferExtension` now traverses `Map` keys and values, `Set`s and other `Iterable`s.
+* Accept optional `transferables` in `IsolateManagerShared.compute` / `call` and in the one-shot helpers `IsolateManager.run`, `runFunction`, and `runCustomFunction`.
+* Docs: correct native transferable copy semantics (the codec copies the whole underlying buffer once into a `TransferableTypedData` and the source buffer remains usable; a pre-built `TransferableTypedData` skips that copy but is consumed on send).
+
 ## 6.3.2
 
 * Add `debugName` parameter for improved debugging in IsolateManager.

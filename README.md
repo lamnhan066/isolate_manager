@@ -114,7 +114,7 @@ To use isolates on the web, your Dart functions need to be compiled into JavaScr
 #### WebAssembly (WASM) Notes
 
 * **Type Handling:** When using WASM, all `int` types (including those in collections) are treated as `double`. Isolate Manager provides a built-in converter to handle this automatically; you can disable it by setting `enableWasmConverter: false` if needed.
-* **Transferables:** On WASM, transferables (zero-copy data transfer) add unnecessary overhead and provide no performance benefit. By default, transferables are omitted when targeting WASM. You can re-enable them by setting `enableWasmTransferables: true` if needed.
+* **Transferables:** On WASM, transferables (zero-copy data transfer) add unnecessary overhead and provide no performance benefit. By default, transferables are omitted for both main → isolate and isolate → main transfers when targeting WASM. You can re-enable them by setting `enableWasmTransferables: true` on the main `IsolateManager` and on the isolate-side `IsolateManagerController` (or via `IsolateManagerFunction.customFunction` / `IsolateManagerFunction.workerFunction`).
 * **Development Server Headers:** If your app hangs when running with `flutter run -d chrome --wasm`, you might need to set specific headers. Try:
 
   ```shell
@@ -471,7 +471,7 @@ An `UnsupportedImTypeException` is thrown if `ImList.wrap` or `ImMap.wrap` encou
 
 ### Zero-Copy Data Transfers (Transferables)
 
-For large `Uint8List` or `ByteBuffer` payloads, pass a `transferables` list to `compute()` to enable zero-copy transport instead of copying bytes across isolate boundaries.
+For large `TypedData` payloads (any typed-data view such as `Uint8List`, `Int32List` or `ByteData`) or `ByteBuffer` payloads, pass a `transferables` list to `compute()` or `sendResult()` to transfer them instead of copying bytes across isolate boundaries. Transport is truly zero-copy on web with dart2js (the source buffer is detached); on native (VM) the codec copies the whole underlying buffer once into a `TransferableTypedData` before the O(1) isolate transport, unless you pass a pre-built `TransferableTypedData`. On web with dart2wasm there is no benefit and transferables are omitted by default. A view transfers its whole underlying buffer. Unsupported items in `transferables` are ignored (with a debug warning in debug builds).
 
 #### Basic usage
 
@@ -490,15 +490,19 @@ final pixels = Uint8List(1920 * 1080 * 4); // ~8 MB RGBA frame
 
 final result = await manager.compute(
   pixels,
-  transferables: [pixels.buffer], // zero-copy send
+  transferables: [pixels.buffer], // transfer list
 );
 ```
 
-On **native (VM)** the buffer is wrapped in a `TransferableTypedData` and sent O(1) — no byte copying. On **web (dart2js)** the `ArrayBuffer` is transferred via the `postMessage` transfer list, also O(1), and the source buffer is **detached** (its `lengthInBytes` becomes 0) after the call returns.
+On **native (VM)** the codec copies the whole underlying buffer once into a `TransferableTypedData` (one O(n) copy, not zero-copy), then the isolate transport is O(1). The source `ByteBuffer` / `TypedData` is **not** detached and remains usable after `compute()` returns. On **web (dart2js)** the `ArrayBuffer` is transferred via the `postMessage` transfer list, which is true O(1) zero-copy, and the source buffer is **detached** (its `lengthInBytes` becomes 0) after the call returns.
+
+On web, transfer lists require a Worker via `workerName`. Without `workerName` (Future mode), passing transferables to `compute()` or `sendResult` rejects with an `UnsupportedError`.
+
+`transferables` is also accepted by `IsolateManagerShared.compute` / `IsolateManagerShared.call` and the one-shot helpers `IsolateManager.run`, `IsolateManager.runFunction`, and `IsolateManager.runCustomFunction`.
 
 #### Auto-extraction with `sendResultWithAutoTransfer`
 
-Inside a custom isolate, the `AutoTransferExtension` recursively finds every `Uint8List` / `ByteBuffer` in the result and transfers them automatically — no manual bookkeeping needed:
+Inside a custom isolate, the `AutoTransferExtension` recursively finds every `TypedData` / `ByteBuffer` in the result — including inside `Map` keys and values, `List`s, `Set`s and other `Iterable`s — and adds their buffers to the `transferables` list. Fields of custom objects and records are not traversed. Note: the native codec rewrites transfer references inside `List`, `Map` and `Set` containers; buffers found only inside other `Iterable`s (such as lazy iterables) are copied normally on native. No manual bookkeeping needed:
 
 ```dart
 import 'package:isolate_manager/isolate_manager.dart';
@@ -514,7 +518,8 @@ void processingWorker(dynamic params) {
       output[i] = (input[i] + 1) % 256;
     }
 
-    // Finds all Uint8List/ByteBuffer in the map and transfers them zero-copy.
+    // Finds TypedData/ByteBuffer values inside Maps (keys/values), Lists, Sets
+    // and other Iterables and adds their buffers to the transferables list.
     controller.sendResultWithAutoTransfer({'result': output, 'size': output.length});
   });
 
@@ -527,27 +532,28 @@ void processingWorker(dynamic params) {
 |                                       | Native (VM)                                                                  | Web — dart2js                                                       | Web — dart2wasm                                                            |
 | ------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | **No transferables**                  | Bytes deep-copied O(n)                                                       | Bytes serialised & copied O(n)                                      | Bytes copied O(n)                                                          |
-| **`transferables: [data.buffer]`**    | Zero-copy via `TransferableTypedData` (O(1) transport; small codec overhead) | Zero-copy via `ArrayBuffer` transfer (O(1)); source buffer detached | ⚠ No benefit — WASM linear memory must be copied to the JS heap regardless |
-| **Pre-built `TransferableTypedData`** | Fastest — skips codec overhead entirely                                      | N/A                                                                 | N/A                                                                        |
+| **`transferables: [data.buffer]`**    | One O(n) copy into `TransferableTypedData` + O(1) transport; source buffer stays usable | True zero-copy via `ArrayBuffer` transfer (O(1)); source buffer detached | ⚠ No benefit — WASM linear memory must be copied to the JS heap regardless |
+| **Pre-built `TransferableTypedData`** | O(1) send (creation still copies; consumed on send)                          | N/A                                                                 | N/A                                                                        |
 
 **Native (VM):**
 
-* Eliminates the O(n) copy for large buffers; measurable improvement at ~1 MB+.
-* Pre-building `TransferableTypedData` before calling `compute()` removes the codec overhead and is the fastest option.
+* The codec copies the whole underlying buffer once into a `TransferableTypedData` before the O(1) isolate transport — one O(n) copy rather than true zero-copy. Measurable improvement at ~1 MB+.
+* Pre-building `TransferableTypedData` before calling `compute()` skips the codec copy and is the fastest option, but creating it still copies and sending consumes it.
 * ⚠️ Small buffers (< ~100 KB) may see no net gain or a slight regression due to codec overhead.
-* ⚠️ The source buffer is consumed by `TransferableTypedData`; do not reuse the original `Uint8List` after calling `compute()` with it as a transferable.
+* ⚠️ The source `ByteBuffer` / `TypedData` passed in `transferables` is **not** detached on native and remains usable after `compute()` returns. A view transfers its whole underlying buffer; the view's offset and length are preserved on the receiver.
+* ⚠️ A pre-built `TransferableTypedData` is consumed by the send: calling `materialize()` on the sender afterwards throws. If the same `TransferableTypedData` is referenced at multiple payload positions, the receiver gets the identical instance at each; `materialize()` succeeds only once — materialize it once and share the buffer instead of calling it repeatedly.
 
 **Web — dart2js:**
 
 * Source `ArrayBuffer` is transferred in O(1); the worker receives the original memory.
-* Large speedups (2–10×) for MB-range payloads compared to copy-based transfer.
+* Measurable speedups for MB-range payloads compared to copy-based transfer; benchmark on your workload.
 * ⚠️ Source buffer is **neutered** after `compute()` returns — `data.buffer.lengthInBytes` becomes 0. Keep a reference to the result instead.
 
 **Web — dart2wasm:**
 
 * ⚠️ WASM uses linear memory that is opaque to the JS engine. Every transfer still requires a copy from the WASM heap to a JS `ArrayBuffer`, so using `transferables` adds codec overhead with no speed benefit.
 * Prefer omitting `transferables` when targeting WASM.
-* ⚠️ Note: Transferables are omitted by default when targeting WASM to avoid codec overhead. To enable transferables on WASM, set `enableWasmTransferables: true` in the `IsolateManager` constructor.
+* ⚠️ Note: On WASM, transferables are omitted by default for both main → isolate (`compute`) and isolate → main (`sendResult` / `sendResultWithAutoTransfer`) to avoid codec overhead. To enable them for `compute`, set `enableWasmTransferables: true` on the main `IsolateManager`; to enable isolate → main transfers, also set it on the isolate-side `IsolateManagerController` or pass it to `IsolateManagerFunction.customFunction` / `IsolateManagerFunction.workerFunction`.
 
 ### Handling Exceptions (Web)
 
