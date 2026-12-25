@@ -577,21 +577,19 @@ class IsolateManager<R, P> {
             workerName: workerName,
             initialParams: null,
             debugName: debugName,
-            converter:
-                (value) => converterHelper(
-                  value,
-                  customConverter: converter,
-                  enableWasmConverter: enableWasmConverter,
-                ),
+            converter: (value) => converterHelper(
+              value,
+              customConverter: converter,
+              enableWasmConverter: enableWasmConverter,
+            ),
             // Web Worker-only converter; the VM isolate channel never
             // invokes it.
             // coverage:ignore-start
-            workerConverter:
-                (value) => converterHelper(
-                  value,
-                  customConverter: workerConverter,
-                  enableWasmConverter: enableWasmConverter,
-                ),
+            workerConverter: (value) => converterHelper(
+              value,
+              customConverter: workerConverter,
+              enableWasmConverter: enableWasmConverter,
+            ),
             // coverage:ignore-end
             debugMode: isDebug,
           ).then(
@@ -612,21 +610,19 @@ class IsolateManager<R, P> {
             initialParams: isolateFunction as IsolateFunction<R, P>,
             workerName: workerName,
             debugName: debugName,
-            converter:
-                (value) => converterHelper(
-                  value,
-                  customConverter: converter,
-                  enableWasmConverter: enableWasmConverter,
-                ),
+            converter: (value) => converterHelper(
+              value,
+              customConverter: converter,
+              enableWasmConverter: enableWasmConverter,
+            ),
             // Web Worker-only converter; the VM isolate channel never
             // invokes it.
             // coverage:ignore-start
-            workerConverter:
-                (value) => converterHelper(
-                  value,
-                  customConverter: workerConverter,
-                  enableWasmConverter: enableWasmConverter,
-                ),
+            workerConverter: (value) => converterHelper(
+              value,
+              customConverter: workerConverter,
+              enableWasmConverter: enableWasmConverter,
+            ),
             // coverage:ignore-end
             debugMode: isDebug,
           ).then((value) => _isolates[value] = false),
@@ -668,8 +664,7 @@ class IsolateManager<R, P> {
       await ensureStarted;
     } else {
       printDebug(
-        () =>
-            'Pause operation skipped: IsolateManager is not active. No isolates are running.',
+        () => 'Pause operation skipped: IsolateManager is not active. No isolates are running.',
       );
       return;
     }
@@ -849,8 +844,9 @@ class IsolateManager<R, P> {
     await start();
 
     // Omit transferables on WASM unless explicitly enabled
-    final effectiveTransferables =
-        (!enableWasmTransferables && kIsWasm) ? null : transferables;
+    final effectiveTransferables = (!enableWasmTransferables && kIsWasm)
+        ? null
+        : transferables;
 
     final queue = IsolateQueue<R, P>(
       params,
@@ -935,8 +931,8 @@ class IsolateManager<R, P> {
     final trimmedDebugName = _debugName?.trim();
     final debugNameSegment =
         (trimmedDebugName == null || trimmedDebugName.isEmpty)
-            ? ''
-            : '-$trimmedDebugName';
+        ? ''
+        : '-$trimmedDebugName';
     return '$globalName$debugNameSegment-$index';
   }
 }

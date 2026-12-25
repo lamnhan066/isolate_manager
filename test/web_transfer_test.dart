@@ -158,8 +158,8 @@ void main() {
       final first = Uint8List.view(backing.buffer, 0, 4);
       final second = Uint8List.view(backing.buffer, 2, 4);
 
-      final buffers =
-          extractArrayBuffers(<Object>[first, second, first.buffer]).toDart;
+      final buffers = extractArrayBuffers(<Object>[first, second, first.buffer])
+          .toDart;
 
       expect(buffers, hasLength(1));
       expect(buffers.single.toDart.lengthInBytes, 8);
@@ -168,11 +168,10 @@ void main() {
     test('extractArrayBuffers deduplicates Uint8List and its buffer', () {
       final bytes = Uint8List.fromList(<int>[1, 2, 3, 4]);
 
-      final buffers =
-          extractArrayBuffers(<Object>[
-            bytes,
-            bytes.buffer,
-          ]).toDart;
+      final buffers = extractArrayBuffers(<Object>[
+        bytes,
+        bytes.buffer,
+      ]).toDart;
 
       expect(buffers, hasLength(1));
       expect(buffers.single.toDart.lengthInBytes, 4);
@@ -203,14 +202,13 @@ void main() {
       final long = Uint8List.fromList(<int>[3, 4, 5, 6]);
       final data = ByteData(3);
 
-      final buffers =
-          extractArrayBuffers(<Object>[
-            short,
-            long,
-            data,
-            short.buffer,
-            long,
-          ]).toDart;
+      final buffers = extractArrayBuffers(<Object>[
+        short,
+        long,
+        data,
+        short.buffer,
+        long,
+      ]).toDart;
 
       expect(buffers, hasLength(3));
       expect(buffers[0].toDart.lengthInBytes, 2);
@@ -420,10 +418,11 @@ void main() {
     }, timeout: const Timeout(Duration(seconds: 20)));
 
     test('Future mode sendResult rejects transferables', () async {
-      final manager = IsolateManager<
-        Map<String, Object?>,
-        Map<String, Object?>
-      >.createCustom(rejectSendResultWorker, enableWasmTransferables: true);
+      final manager =
+          IsolateManager<
+            Map<String, Object?>,
+            Map<String, Object?>
+          >.createCustom(rejectSendResultWorker, enableWasmTransferables: true);
       await manager.start();
 
       final future = manager.compute(<String, Object?>{'trigger': true});

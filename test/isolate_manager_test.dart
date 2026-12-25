@@ -1264,8 +1264,7 @@ void main() {
         expect(
           data.buffer.lengthInBytes,
           originalLength,
-          reason:
-              'Source buffer should not be detached when transferables are omitted on WASM',
+          reason: 'Source buffer should not be detached when transferables are omitted on WASM',
         );
 
         await isolateManager.stop();
@@ -1481,8 +1480,8 @@ void main() {
     });
 
     test('QueueStrategyUnlimited alternating add and remove', () {
-      final queueStrategies =
-          UnlimitedStrategy<int, int>()..add(IsolateQueue<int, int>(1, null));
+      final queueStrategies = UnlimitedStrategy<int, int>()
+        ..add(IsolateQueue<int, int>(1, null));
       expect(queueStrategies.queuesCount, equals(1));
       expect(queueStrategies.getNext().params, equals(1));
 
@@ -1588,12 +1587,11 @@ void main() {
     });
 
     test('QueueStrategyDiscardIncoming edge case: adding when full', () {
-      final queueStrategies =
-          RejectIncomingStrategy<int, int>(maxCount: 2)
-            ..add(IsolateQueue<int, int>(1, null))
-            ..add(IsolateQueue<int, int>(2, null))
-            // Should discard incoming value since max count is reached.
-            ..add(IsolateQueue<int, int>(3, null));
+      final queueStrategies = RejectIncomingStrategy<int, int>(maxCount: 2)
+        ..add(IsolateQueue<int, int>(1, null))
+        ..add(IsolateQueue<int, int>(2, null))
+        // Should discard incoming value since max count is reached.
+        ..add(IsolateQueue<int, int>(3, null));
       expect(queueStrategies.queuesCount, equals(2));
       final result = <int>[1, 2];
       while (queueStrategies.hasNext()) {

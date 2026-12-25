@@ -155,10 +155,11 @@ void main() {
     test(
       'should automatically extract transferables from nested data',
       () async {
-        final manager = IsolateManager<
-          Map<String, Object?>,
-          Map<String, Object?>
-        >.createCustom(testWorker);
+        final manager =
+            IsolateManager<
+              Map<String, Object?>,
+              Map<String, Object?>
+            >.createCustom(testWorker);
         await manager.start();
 
         final bytes1 = Uint8List(100);
@@ -209,10 +210,11 @@ void main() {
     test(
       'sendResultWithAutoTransfer handles ByteBuffer and List items',
       () async {
-        final manager = IsolateManager<
-          Map<String, Object?>,
-          Map<String, Object?>
-        >.createCustom(testWorkerBufferAndList);
+        final manager =
+            IsolateManager<
+              Map<String, Object?>,
+              Map<String, Object?>
+            >.createCustom(testWorkerBufferAndList);
         await manager.start();
 
         final result = await manager.compute({'trigger': true});
@@ -241,10 +243,11 @@ void main() {
     test(
       'sendResultWithAutoTransfer transfers non-Uint8List TypedData views',
       () async {
-        final manager = IsolateManager<
-          Map<String, Object?>,
-          Map<String, Object?>
-        >.createCustom(testWorkerTypedDataResult);
+        final manager =
+            IsolateManager<
+              Map<String, Object?>,
+              Map<String, Object?>
+            >.createCustom(testWorkerTypedDataResult);
         await manager.start();
 
         final result = await manager.compute({'trigger': true});
@@ -268,10 +271,11 @@ void main() {
     test(
       'sendResultWithAutoTransfer completes for cyclic result',
       () async {
-        final manager = IsolateManager<
-          Map<String, Object?>,
-          Map<String, Object?>
-        >.createCustom(testWorkerCyclicResult);
+        final manager =
+            IsolateManager<
+              Map<String, Object?>,
+              Map<String, Object?>
+            >.createCustom(testWorkerCyclicResult);
         await manager.start();
 
         final result = await manager.compute({'trigger': true});
@@ -290,10 +294,11 @@ void main() {
     test(
       'sendResultWithAutoTransfer traverses Sets, lazy Iterables and Map keys',
       () async {
-        final manager = IsolateManager<
-          Map<String, Object?>,
-          Map<String, Object?>
-        >.createCustom(testWorkerContainersResult);
+        final manager =
+            IsolateManager<
+              Map<String, Object?>,
+              Map<String, Object?>
+            >.createCustom(testWorkerContainersResult);
         await manager.start();
 
         final result = await manager.compute({'trigger': true});
@@ -343,10 +348,11 @@ void main() {
     test(
       'sendResultWithAutoTransfer leaves records and custom objects intact',
       () async {
-        final manager = IsolateManager<
-          Map<String, Object?>,
-          Map<String, Object?>
-        >.createCustom(testWorkerContainersResult);
+        final manager =
+            IsolateManager<
+              Map<String, Object?>,
+              Map<String, Object?>
+            >.createCustom(testWorkerContainersResult);
         await manager.start();
 
         final result = await manager.compute({'trigger': true});

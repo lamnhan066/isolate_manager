@@ -3,8 +3,10 @@
 /// Parameters:
 ///   [error] - The error message or object
 ///   [stackTrace] - The stack trace associated with the exception
-typedef IsolateExceptionFactory =
-    IsolateException Function(Object error, StackTrace stackTrace);
+typedef IsolateExceptionFactory = IsolateException Function(
+  Object error,
+  StackTrace stackTrace,
+);
 
 /// An exception that can be safely transferred between isolates.
 ///

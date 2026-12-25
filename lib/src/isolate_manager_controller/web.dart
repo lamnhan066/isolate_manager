@@ -23,14 +23,13 @@ class IsolateManagerControllerImpl<R, P>
     dynamic params, {
     void Function()? onDispose,
     bool enableWasmTransferables = false,
-  }) : _delegate =
-           params.runtimeType == DedicatedWorkerGlobalScope
-               ? _IsolateManagerWorkerController<R, P>(
-                 params as DedicatedWorkerGlobalScope,
-                 onDispose: onDispose,
-                 enableWasmTransferables: enableWasmTransferables,
-               )
-               : IsolateContactorController<R, P>(params, onDispose: onDispose);
+  }) : _delegate = params.runtimeType == DedicatedWorkerGlobalScope
+           ? _IsolateManagerWorkerController<R, P>(
+               params as DedicatedWorkerGlobalScope,
+               onDispose: onDispose,
+               enableWasmTransferables: enableWasmTransferables,
+             )
+           : IsolateContactorController<R, P>(params, onDispose: onDispose);
 
   /// Delegation of IsolateContactor.
   final IsolateContactorController<R, P> _delegate;
@@ -74,14 +73,13 @@ class _IsolateManagerWorkerController<R, P>
     this.onDispose,
     this.enableWasmTransferables = false,
   }) {
-    self.onmessage =
-        (MessageEvent event) {
-          dynamic result = event.data.dartify();
-          if (isImTypeSubtype<P>()) {
-            result = ImType.wrap(result as Object);
-          }
-          _streamController.sink.add(result as P);
-        }.toJS;
+    self.onmessage = (MessageEvent event) {
+      dynamic result = event.data.dartify();
+      if (isImTypeSubtype<P>()) {
+        result = ImType.wrap(result as Object);
+      }
+      _streamController.sink.add(result as P);
+    }.toJS;
   }
   final DedicatedWorkerGlobalScope self;
   final void Function()? onDispose;
@@ -101,8 +99,9 @@ class _IsolateManagerWorkerController<R, P>
     final payload = <String, Object?>{'type': 'data', 'value': value}.jsify();
 
     // Match `IsolateManager.compute`: omit transferables on WASM by default.
-    final effectiveTransferables =
-        (!enableWasmTransferables && kIsWasm) ? null : transferables;
+    final effectiveTransferables = (!enableWasmTransferables && kIsWasm)
+        ? null
+        : transferables;
     if (effectiveTransferables != null && effectiveTransferables.isNotEmpty) {
       // Extract ArrayBuffers from transferables for zero-copy transfer
       final jsTransferables = extractArrayBuffers(effectiveTransferables);

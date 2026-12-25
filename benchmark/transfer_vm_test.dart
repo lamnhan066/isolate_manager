@@ -85,9 +85,8 @@ void main() {
               await runBenchmarkCase<Uint8List>(
                 warmups: config.warmups,
                 runs: config.runs,
-                body:
-                    (index) =>
-                        manager.compute(transportDataWithoutTransfer[index]),
+                body: (index) =>
+                    manager.compute(transportDataWithoutTransfer[index]),
                 verify: (index, result) {
                   expect(result, isA<Uint8List>());
                   expect(result.length, bytesLength);

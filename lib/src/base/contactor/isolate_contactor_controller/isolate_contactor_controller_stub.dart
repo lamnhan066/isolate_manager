@@ -25,10 +25,9 @@ class IsolateContactorControllerImpl<R, P>
        _onDispose = onDispose,
        _converter = converter,
        _initialParams = params is List ? params.first : null,
-       _delegate =
-           params is List
-               ? IsolateChannel.connectSend(params.last as SendPort)
-               : IsolateChannel.connectReceive(params as ReceivePort),
+       _delegate = params is List
+           ? IsolateChannel.connectSend(params.last as SendPort)
+           : IsolateChannel.connectReceive(params as ReceivePort),
        _mainStreamController = StreamController<R>.broadcast(),
        _isolateStreamController = StreamController<P>.broadcast() {
     _streamSubscription = _delegate.stream.listen(

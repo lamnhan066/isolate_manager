@@ -20,8 +20,7 @@ void main() {
 
   test('benchmark', () async {
     printDebug(
-      () =>
-          '|Fibonacci|Main App|One Isolate|Three Isolates|IsolateManager.runFunction|IsolateManager.run|Isolate.run (Unsupported)|',
+      () => '|Fibonacci|Main App|One Isolate|Three Isolates|IsolateManager.runFunction|IsolateManager.run|Isolate.run (Unsupported)|',
     );
     printDebug(() => '|:-:|-:|-:|-:|-:|-:|-:|');
 

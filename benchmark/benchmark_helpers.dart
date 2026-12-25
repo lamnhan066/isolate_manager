@@ -7,13 +7,12 @@ const benchmarkSizesKB = <int>[100, 1024, 10240];
   return (warmups: 2, runs: 5, totalRuns: 7);
 }
 
-typedef BenchmarkStats =
-    ({
-      int samples,
-      double medianMs,
-      double minMs,
-      double maxMs,
-    });
+typedef BenchmarkStats = ({
+  int samples,
+  double medianMs,
+  double minMs,
+  double maxMs,
+});
 
 Future<BenchmarkStats> runBenchmarkCase<T>({
   required int warmups,
@@ -40,10 +39,9 @@ Future<BenchmarkStats> runBenchmarkCase<T>({
 
   samplesMicros.sort();
   final middle = samplesMicros.length ~/ 2;
-  final medianMicros =
-      samplesMicros.length.isOdd
-          ? samplesMicros[middle]
-          : (samplesMicros[middle - 1] + samplesMicros[middle]) / 2;
+  final medianMicros = samplesMicros.length.isOdd
+      ? samplesMicros[middle]
+      : (samplesMicros[middle - 1] + samplesMicros[middle]) / 2;
 
   return (
     samples: samplesMicros.length,

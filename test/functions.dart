@@ -154,25 +154,30 @@ void isolateCallbackFunction(dynamic params) {
   unawaited(
     IsolateManagerFunction.customFunction(
       params,
-      onEvent: (
-        controller,
-        message,
-      ) {
-        try {
-          for (var i = 0; i < 10; i++) {
-            controller.sendResult(jsonEncode(<String, String>{'source': '$i'}));
-          }
+      onEvent:
+          (
+            controller,
+            message,
+          ) {
+            try {
+              for (var i = 0; i < 10; i++) {
+                controller.sendResult(
+                  jsonEncode(<String, String>{'source': '$i'}),
+                );
+              }
 
-          controller.sendResult(jsonEncode(<String, String>{'data': 'data'}));
-          // To catch both Error and Exception
-          // ignore: avoid_catches_without_on_clauses
-        } catch (err, stack) {
-          controller.sendResultError(IsolateException(err, stack));
-        }
+              controller.sendResult(
+                jsonEncode(<String, String>{'data': 'data'}),
+              );
+              // To catch both Error and Exception
+              // ignore: avoid_catches_without_on_clauses
+            } catch (err, stack) {
+              controller.sendResultError(IsolateException(err, stack));
+            }
 
-        // Just returns something that unused to complete this method.
-        return '';
-      },
+            // Just returns something that unused to complete this method.
+            return '';
+          },
       autoHandleException: false,
       autoHandleResult: false,
     ),
@@ -184,16 +189,19 @@ void isolateCallbackSimpleFunction(dynamic params) {
   unawaited(
     IsolateManagerFunction.customFunction(
       params,
-      onEvent: (
-        controller,
-        message,
-      ) {
-        for (var i = 0; i < 10; i++) {
-          controller.sendResult(jsonEncode(<String, String>{'source': '$i'}));
-        }
+      onEvent:
+          (
+            controller,
+            message,
+          ) {
+            for (var i = 0; i < 10; i++) {
+              controller.sendResult(
+                jsonEncode(<String, String>{'source': '$i'}),
+              );
+            }
 
-        return jsonEncode(<String, Object?>{'data': message});
-      },
+            return jsonEncode(<String, Object?>{'data': message});
+          },
     ),
   );
 }
@@ -323,12 +331,13 @@ void isolateFunctionBytes(dynamic params) {
   unawaited(
     IsolateManagerFunction.customFunction<Uint8List, Uint8List>(
       params,
-      onEvent: (
-        controller,
-        message,
-      ) {
-        return processBytes(message);
-      },
+      onEvent:
+          (
+            controller,
+            message,
+          ) {
+            return processBytes(message);
+          },
     ),
   );
 }
@@ -344,10 +353,9 @@ void isolateFunctionBytesWithTransfer(dynamic params) {
           for (final byte in message) (byte + 1) % 256,
         ]);
         final reversed = Uint8List.fromList(processed.reversed.toList());
-        final view =
-            processed.isEmpty
-                ? processed
-                : Uint8List.view(processed.buffer, 1, processed.length - 1);
+        final view = processed.isEmpty
+            ? processed
+            : Uint8List.view(processed.buffer, 1, processed.length - 1);
 
         controller.sendResultWithAutoTransfer(<String, Object?>{
           'processed': processed,

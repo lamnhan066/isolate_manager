@@ -5,10 +5,10 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:isolate_manager/isolate_manager.dart';
 import 'package:isolate_manager_example/functions.dart';
 import 'package:isolate_manager_example/models/complex_model.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   _addWorkerMappings();
@@ -62,10 +62,7 @@ class _MyAppState extends State<MyApp> {
     isDebug: true,
   );
 
-  final isolateTestMap = IsolateManager.create(
-    testMap,
-    isDebug: true,
-  );
+  final isolateTestMap = IsolateManager.create(testMap, isDebug: true);
 
   int fibonacciFutureParam = 2;
   int fibonacciFutureResult = 0;
@@ -146,10 +143,7 @@ class _MyAppState extends State<MyApp> {
   }
 
   void calculateCountEven() async {
-    final result = await isolates.compute(
-      countEven,
-      fibonacciFutureParam,
-    );
+    final result = await isolates.compute(countEven, fibonacciFutureParam);
     setState(() {
       countEventResult = result;
     });
@@ -316,8 +310,9 @@ class _MyAppState extends State<MyApp> {
                                 stream: isolateFunctionName.stream,
                                 builder: (context, snapshot) {
                                   if (!snapshot.hasData) {
-                                    isolateFunctionName
-                                        .sendMessage(functionNameParam);
+                                    isolateFunctionName.sendMessage(
+                                      functionNameParam,
+                                    );
                                     return const Center(
                                       child: CircularProgressIndicator(),
                                     );
@@ -390,7 +385,8 @@ class _MyAppState extends State<MyApp> {
                               }
 
                               final result = ComplexModelResult.fromJson(
-                                  snapshot.data as String);
+                                snapshot.data as String,
+                              );
 
                               return Text(result.messages.join('\n'));
                             },
@@ -430,7 +426,7 @@ class _MyAppState extends State<MyApp> {
                             ),
                           ),
                         ),
-                      ]
+                      ],
                     ],
                   ),
           ),
@@ -443,12 +439,16 @@ class _MyAppState extends State<MyApp> {
 void _addWorkerMappings() {
   IsolateManager.addWorkerMapping(functionName, 'functionName');
   IsolateManager.addWorkerMapping(
-      isolateProgressFunction, 'isolateProgressFunction');
+    isolateProgressFunction,
+    'isolateProgressFunction',
+  );
   IsolateManager.addWorkerMapping(complexFunction, 'complexFunction');
   IsolateManager.addWorkerMapping(fetchAndDecode, 'fetchAndDecode');
   IsolateManager.addWorkerMapping(countEven, 'countEven');
   IsolateManager.addWorkerMapping(
-      fibonacciRecursiveFuture, 'fibonacciRecursiveFuture');
+    fibonacciRecursiveFuture,
+    'fibonacciRecursiveFuture',
+  );
   IsolateManager.addWorkerMapping(fibonacciFuture, 'fibonacciFuture');
   IsolateManager.addWorkerMapping(fibonacci, 'fibonacci');
 }

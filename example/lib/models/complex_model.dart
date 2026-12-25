@@ -25,11 +25,7 @@ class ComplexModelParam {
   }
 
   Map<String, dynamic> toMap() {
-    return {
-      'name': name,
-      'age': age,
-      'hobbies': hobbies,
-    };
+    return {'name': name, 'age': age, 'hobbies': hobbies};
   }
 }
 
@@ -39,15 +35,11 @@ class ComplexModelResult {
   ComplexModelResult(this.messages);
 
   Map<String, dynamic> toMap() {
-    return {
-      'messages': messages,
-    };
+    return {'messages': messages};
   }
 
   factory ComplexModelResult.fromMap(Map<String, dynamic> map) {
-    return ComplexModelResult(
-      List<String>.from(map['messages']),
-    );
+    return ComplexModelResult(List<String>.from(map['messages']));
   }
 
   String toJson() => json.encode(toMap());

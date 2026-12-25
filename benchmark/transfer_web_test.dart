@@ -77,8 +77,8 @@ void main() {
           final transportWithoutTransfer = await runBenchmarkCase<Uint8List>(
             warmups: config.warmups,
             runs: config.runs,
-            body:
-                (index) => manager.compute(transportDataWithoutTransfer[index]),
+            body: (index) =>
+                manager.compute(transportDataWithoutTransfer[index]),
             verify: (index, result) {
               expect(result.length, bytesLength);
               expect(
@@ -108,11 +108,10 @@ void main() {
             );
           }
         },
-        skip:
-            _isWasm && sizeKB >= 10240
-                ? 'Skipped on dart2wasm: 10MB pre-allocation exceeds timeout '
-                    'and WASM gains no transfer benefit.'
-                : false,
+        skip: _isWasm && sizeKB >= 10240
+            ? 'Skipped on dart2wasm: 10MB pre-allocation exceeds timeout '
+                  'and WASM gains no transfer benefit.'
+            : false,
         timeout: const Timeout(Duration(seconds: 180)),
       );
     }

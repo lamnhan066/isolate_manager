@@ -166,12 +166,10 @@ void main() {
       final view2 = Uint8List.view(source.buffer, 2, 2);
       final payload = <String, Object?>{'a': view1, 'b': view2};
 
-      final encoded =
-          encodeNativeTransferPayload(
-                payload,
-                transferables: <Object>[source.buffer],
-              )
-              as NativeTransferEnvelope;
+      final encoded = encodeNativeTransferPayload(
+        payload,
+        transferables: <Object>[source.buffer],
+      ) as NativeTransferEnvelope;
 
       // Both views share the same buffer → only 1 packet in envelope
       expect(encoded.packets.length, 1);
@@ -188,12 +186,10 @@ void main() {
       final view2 = Uint8List.view(source.buffer, 1, 3);
       final payload = <String, Object?>{'a': view1, 'b': view2};
 
-      final encoded =
-          encodeNativeTransferPayload(
-                payload,
-                transferables: <Object>[source.buffer],
-              )
-              as NativeTransferEnvelope;
+      final encoded = encodeNativeTransferPayload(
+        payload,
+        transferables: <Object>[source.buffer],
+      ) as NativeTransferEnvelope;
       expect(encoded.packets.length, 1);
 
       final decoded =
@@ -218,9 +214,10 @@ void main() {
       ]);
       final payload = <String, Object?>{'p1': packet, 'p2': packet};
 
-      final encoded =
-          encodeNativeTransferPayload(payload, transferables: <Object>[packet])
-              as NativeTransferEnvelope;
+      final encoded = encodeNativeTransferPayload(
+        payload,
+        transferables: <Object>[packet],
+      ) as NativeTransferEnvelope;
 
       // Same TTD referenced twice → only 1 packet
       expect(encoded.packets.length, 1);
@@ -234,12 +231,10 @@ void main() {
         ]);
         final payload = <String, Object?>{'p1': packet, 'p2': packet};
 
-        final encoded =
-            encodeNativeTransferPayload(
-                  payload,
-                  transferables: <Object>[packet],
-                )
-                as NativeTransferEnvelope;
+        final encoded = encodeNativeTransferPayload(
+          payload,
+          transferables: <Object>[packet],
+        ) as NativeTransferEnvelope;
         expect(encoded.packets.length, 1);
 
         final decoded =
@@ -320,9 +315,9 @@ void main() {
           contains(contains('Ignoring unsupported transferable')),
         );
 
-        final decoded =
-            decodeNativeTransferPayload(captured.result)
-                as Map<String, Object?>;
+        final decoded = decodeNativeTransferPayload(
+          captured.result,
+        ) as Map<String, Object?>;
         expect(decoded['bytes']! as Uint8List, orderedEquals(<int>[1, 2, 3]));
       },
     );
@@ -655,14 +650,12 @@ void main() {
     test('decode: ref ending at buffer boundary is valid', () {
       final packet = TransferableTypedData.fromList([Uint8List(4)]);
 
-      final decoded =
-          decodeNativeTransferPayload(
-                NativeTransferEnvelope(
-                  const NativeTransferRef('u8', 0, 2, 2),
-                  <TransferableTypedData>[packet],
-                ),
-              )
-              as Uint8List;
+      final decoded = decodeNativeTransferPayload(
+        NativeTransferEnvelope(
+          const NativeTransferRef('u8', 0, 2, 2),
+          <TransferableTypedData>[packet],
+        ),
+      ) as Uint8List;
 
       expect(decoded.offsetInBytes, 2);
       expect(decoded.lengthInBytes, 2);
@@ -792,12 +785,11 @@ void main() {
     test('round-trips remaining TypedData view kinds', () {
       T roundTrip<T extends TypedData>(T view, ByteBuffer buffer) =>
           decodeNativeTransferPayload(
-                encodeNativeTransferPayload(
-                  view,
-                  transferables: <Object>[buffer],
-                ),
-              )
-              as T;
+            encodeNativeTransferPayload(
+              view,
+              transferables: <Object>[buffer],
+            ),
+          ) as T;
 
       final clampedBacking = Uint8List.fromList(<int>[10, 20, 30, 40]);
       final clamped = Uint8ClampedList.view(clampedBacking.buffer, 1, 2);
@@ -953,12 +945,10 @@ void main() {
       final source = Uint8List.fromList(<int>[1, 2, 3, 4]);
       final payload = <ByteBuffer, int>{source.buffer: 7};
 
-      final encoded =
-          encodeNativeTransferPayload(
-                payload,
-                transferables: <Object>[source.buffer],
-              )
-              as NativeTransferEnvelope;
+      final encoded = encodeNativeTransferPayload(
+        payload,
+        transferables: <Object>[source.buffer],
+      ) as NativeTransferEnvelope;
       expect(encoded.packets.length, 1);
 
       final decoded = decodeNativeTransferPayload(encoded);
@@ -975,12 +965,10 @@ void main() {
       final source = Uint8List.fromList(<int>[5, 6]);
       final payload = <Uint8List, int>{source: 9};
 
-      final encoded =
-          encodeNativeTransferPayload(
-                payload,
-                transferables: <Object>[source.buffer],
-              )
-              as NativeTransferEnvelope;
+      final encoded = encodeNativeTransferPayload(
+        payload,
+        transferables: <Object>[source.buffer],
+      ) as NativeTransferEnvelope;
       expect(encoded.packets.length, 1);
 
       final decoded = decodeNativeTransferPayload(encoded);
@@ -1029,11 +1017,9 @@ void main() {
         throwsStateError,
       );
 
-      final valid =
-          decodeNativeTransferPayload(
-                envelope(const NativeTransferRef('i32', 0, 4, 4)),
-              )
-              as Int32List;
+      final valid = decodeNativeTransferPayload(
+        envelope(const NativeTransferRef('i32', 0, 4, 4)),
+      ) as Int32List;
       expect(valid.offsetInBytes, 4);
       expect(valid.lengthInBytes, 4);
     });
@@ -1053,12 +1039,10 @@ void main() {
       final untouched = Uint8List.fromList(<int>[4, 5]);
       final payload = <Uint8List>{source, untouched};
 
-      final encoded =
-          encodeNativeTransferPayload(
-                payload,
-                transferables: <Object>[source.buffer],
-              )
-              as NativeTransferEnvelope;
+      final encoded = encodeNativeTransferPayload(
+        payload,
+        transferables: <Object>[source.buffer],
+      ) as NativeTransferEnvelope;
 
       expect(encoded.packets.length, 1);
       final decoded = decodeNativeTransferPayload(encoded);
@@ -1075,15 +1059,13 @@ void main() {
       final bufferBacking = Uint8List.fromList(<int>[8, 9]);
       final payload = <Object?>{bytes, bufferBacking.buffer, 'text'};
 
-      final encoded =
-          encodeNativeTransferPayload(
-                payload,
-                transferables: <Object>[
-                  bytes.buffer,
-                  bufferBacking.buffer,
-                ],
-              )
-              as NativeTransferEnvelope;
+      final encoded = encodeNativeTransferPayload(
+        payload,
+        transferables: <Object>[
+          bytes.buffer,
+          bufferBacking.buffer,
+        ],
+      ) as NativeTransferEnvelope;
 
       expect(encoded.packets.length, 2);
       final decoded = decodeNativeTransferPayload(encoded);
@@ -1151,12 +1133,10 @@ void main() {
       final cycle = <Object?>{source};
       cycle.add(cycle);
 
-      final encoded =
-          encodeNativeTransferPayload(
-                cycle,
-                transferables: <Object>[source.buffer],
-              )
-              as NativeTransferEnvelope;
+      final encoded = encodeNativeTransferPayload(
+        cycle,
+        transferables: <Object>[source.buffer],
+      ) as NativeTransferEnvelope;
 
       expect(encoded.packets.length, 1);
       final decoded = decodeNativeTransferPayload(encoded) as Set<Object?>;
@@ -1174,12 +1154,10 @@ void main() {
       final second = Uint8List.view(source.buffer, 1, 3);
       final payload = <Uint8List>{first, second};
 
-      final encoded =
-          encodeNativeTransferPayload(
-                payload,
-                transferables: <Object>[source.buffer],
-              )
-              as NativeTransferEnvelope;
+      final encoded = encodeNativeTransferPayload(
+        payload,
+        transferables: <Object>[source.buffer],
+      ) as NativeTransferEnvelope;
 
       expect(encoded.packets.length, 1);
       final decoded = decodeNativeTransferPayload(encoded) as Set<Uint8List>;

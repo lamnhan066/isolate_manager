@@ -18,8 +18,7 @@ const samples = 30;
 void main() {
   test('benchmark', () async {
     printDebug(
-      () =>
-          '|Fibonacci|Main App|One Isolate|Three Isolates|IsolateManager.runFunction|IsolateManager.run|Isolate.run|',
+      () => '|Fibonacci|Main App|One Isolate|Three Isolates|IsolateManager.runFunction|IsolateManager.run|Isolate.run|',
     );
     printDebug(() => '|:-:|-:|-:|-:|-:|-:|-:|');
 

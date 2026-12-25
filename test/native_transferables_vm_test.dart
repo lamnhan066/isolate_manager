@@ -152,10 +152,11 @@ void main() {
     });
 
     test('worker to main sendResult supports transferables', () async {
-      final manager = IsolateManager<
-        Map<String, Object?>,
-        Map<String, Object?>
-      >.createCustom(transferResultWorker);
+      final manager =
+          IsolateManager<
+            Map<String, Object?>,
+            Map<String, Object?>
+          >.createCustom(transferResultWorker);
       await manager.start();
 
       final input = Uint8List.fromList(<int>[1, 2, 3, 250]);
@@ -196,10 +197,11 @@ void main() {
     test(
       'round-trip Map<String, Uint8List> echo with transferables',
       () async {
-        final manager = IsolateManager<
-          Map<String, Uint8List>,
-          Map<String, Uint8List>
-        >.create(echoUint8ListMap);
+        final manager =
+            IsolateManager<
+              Map<String, Uint8List>,
+              Map<String, Uint8List>
+            >.create(echoUint8ListMap);
         await manager.start();
 
         final first = Uint8List.fromList(<int>[7, 8, 9]);
@@ -250,10 +252,11 @@ void main() {
     test(
       'main to worker supports TransferableTypedData in transferables',
       () async {
-        final manager = IsolateManager<
-          Map<String, Object?>,
-          Map<String, Object?>
-        >.createCustom(transferablePacketWorker);
+        final manager =
+            IsolateManager<
+              Map<String, Object?>,
+              Map<String, Object?>
+            >.createCustom(transferablePacketWorker);
         await manager.start();
 
         final packet = TransferableTypedData.fromList([
@@ -274,10 +277,11 @@ void main() {
     test(
       'duplicate TransferableTypedData refs share one instance in worker',
       () async {
-        final manager = IsolateManager<
-          Map<String, Object?>,
-          Map<String, Object?>
-        >.createCustom(duplicatePacketWorker);
+        final manager =
+            IsolateManager<
+              Map<String, Object?>,
+              Map<String, Object?>
+            >.createCustom(duplicatePacketWorker);
         await manager.start();
 
         final packet = TransferableTypedData.fromList([

@@ -21,11 +21,10 @@ class IsolateContactorControllerImplWorker<R, P>
   }) : _debugMode = debugMode,
        _workerConverter = workerConverter,
        _onDispose = onDispose,
-       _delegate =
-           params is List
-               ? (params.last as IsolateContactorControllerImpl).controller
-                   as Worker
-               : params as Worker,
+       _delegate = params is List
+           ? (params.last as IsolateContactorControllerImpl).controller
+                 as Worker
+           : params as Worker,
        _initialParams = params is List ? params.first : null,
        _mainStreamController = StreamController<R>.broadcast() {
     _delegate.onmessage = _handleMessage.toJS;
@@ -52,8 +51,9 @@ class IsolateContactorControllerImplWorker<R, P>
 
   @override
   void sendIsolate(P message, {List<Object>? transferables}) {
-    final jsMessage =
-        message is ImType ? message.unwrap.jsify() : message.jsify();
+    final jsMessage = message is ImType
+        ? message.unwrap.jsify()
+        : message.jsify();
 
     if (transferables != null && transferables.isNotEmpty) {
       final jsTransferables = extractArrayBuffers(transferables);
